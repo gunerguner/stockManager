@@ -31,6 +31,7 @@ type NavChartProps = {
   maxNav?: API.NavMaxNavMarker | null;
   drawdown?: API.NavDrawdownPeriod | null;
   showDrawdown?: boolean;
+  yearSpan?: { year: number; start: string; end: string } | null;
 };
 
 const PORTFOLIO_NAME = '净值';
@@ -83,6 +84,7 @@ export const NavChart: React.FC<NavChartProps> = ({
   maxNav = null,
   drawdown = null,
   showDrawdown = false,
+  yearSpan = null,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
@@ -133,10 +135,14 @@ export const NavChart: React.FC<NavChartProps> = ({
       };
     };
 
-    const dashedMark = (xAxis: string, formatter: string, color: string): MarkLineItem => ({
+    const dashedMark = (
+      xAxis: string,
+      formatter: string,
+      color: string,
+    ): MarkLineItem => ({
       xAxis,
       label: {
-        show: true,
+        show: formatter.length > 0,
         position: 'end',
         distance: 6,
         rotate: 0,
@@ -163,6 +169,14 @@ export const NavChart: React.FC<NavChartProps> = ({
             dateSet.has(mark.date) ? [dashedMark(mark.date, mark.formatter, mark.color)] : [],
           )
         : [];
+    const yearMarks: MarkLineItem[] = [];
+    if (yearSpan) {
+      const { year, start, end } = yearSpan;
+      const spanDates = [...new Set([start, end])].filter((date) => dateSet.has(date));
+      spanDates.forEach((date, index) => {
+        yearMarks.push(dashedMark(date, index === 0 ? String(year) : '', token.colorText));
+      });
+    }
     const markData: MarkLineItem[] = [
       ...(maxNav && dateSet.has(maxNav.date) && portfolioValues.length > 1
         ? [
@@ -174,6 +188,7 @@ export const NavChart: React.FC<NavChartProps> = ({
           ]
         : []),
       ...drawdownMarks,
+      ...yearMarks,
     ];
 
     const markLine =
@@ -275,6 +290,7 @@ export const NavChart: React.FC<NavChartProps> = ({
     maxNav,
     drawdown,
     showDrawdown,
+    yearSpan,
   ]);
 
   return <div ref={containerRef} style={{ width: '100%', height }} />;

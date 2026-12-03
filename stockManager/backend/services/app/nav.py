@@ -21,6 +21,7 @@ from backend.services.calculation.nav import (
     holdings_at,
     resolve_start_date,
 )
+from backend.services.calculation.nav.events import cash_flows_on_sessions
 from backend.services.calculation.nav.benchmarks import BENCHMARKS
 from backend.services.data_sync import (
     ensure_daily_prices_for_windows,
@@ -58,7 +59,7 @@ class NavAnalysis:
         rows = list(
             PortfolioNavDaily.objects.filter(user=user)
             .order_by('date')
-            .values_list('date', 'nav')
+            .values_list('date', 'nav', 'asset')
         )
         income_cash, cash_flow_list = CacheRepository.get_user_cash_info(user)
         closes = (
@@ -70,12 +71,15 @@ class NavAnalysis:
             if rows
             else {}
         )
+        sessions = [row[0] for row in rows]
         return assemble_nav_analysis(
-            list(rows),
+            [(row[0], row[1]) for row in rows],
             income_cash,
             sum_origin_cash(cash_flow_list),
             updated_at=datetime.now(timezone.utc).isoformat(),
             benchmark_closes=closes,
+            assets=[row[2] for row in rows],
+            flows_by_session=cash_flows_on_sessions(cash_flow_list, sessions),
         )
 
     @classmethod

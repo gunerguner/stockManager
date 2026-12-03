@@ -64,3 +64,12 @@ def group_cash_flows(cash_flow_list: CashFlowList) -> dict[date, list[float]]:
             continue
         by_date[_parse_flow_date(flow['date'])].append(amount)
     return by_date
+
+
+def cash_flows_on_sessions(
+    cash_flow_list: CashFlowList,
+    sessions: list[date],
+) -> dict[date, float]:
+    """出入金并入下一交易日（含当日）后，按交易日汇总。"""
+    aligned = _align_events_to_sessions(group_cash_flows(cash_flow_list), sessions)
+    return {day: sum(amounts) for day, amounts in aligned.items()}

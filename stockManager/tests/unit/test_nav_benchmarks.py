@@ -57,6 +57,7 @@ def test_assemble_attaches_benchmark_closes_on_each_point():
         [(date(2024, 1, 2), 1.0), (date(2024, 1, 3), 1.1)],
         income_cash=0.0,
         origin_cash=1.0,
+        assets=[1.0, 1.1],
         benchmark_closes={"sh000300": {date(2024, 1, 2): 4000.0}},
     )
     assert result["benchmarks"][0]["code"] == "sh000300"

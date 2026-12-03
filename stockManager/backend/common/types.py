@@ -199,11 +199,22 @@ class NavMetricsByRange(TypedDict):
     oneYear: NavMetricsData
 
 
+class NavYearPnl(TypedDict):
+    """自然年盈亏（净值法）。partial 表示该年尚未结束。"""
+    year: int
+    profit: float
+    returnRatio: float
+    partial: bool
+    startNav: float
+    endNav: float
+
+
 class NavAnalysisResult(TypedDict):
     """净值分析 API / Redis 缓存结构"""
     points: list[NavPointData]
     metrics: NavMetricsByRange
     benchmarks: list[NavBenchmarkMeta]
+    yearly: list[NavYearPnl]
     incomeCash: float
     originCash: float
     lastDate: str | None

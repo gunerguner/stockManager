@@ -2,6 +2,7 @@ import {
   downsampleNavPoints,
   excessReturnVs,
   rebaseNavPoints,
+  yearBoundaryDates,
 } from '@/pages/NavAnalysis/components/navStat';
 
 const closes = (
@@ -86,6 +87,24 @@ test('excessReturnVs uses the same window anchor as the index', () => {
       'hs300',
     ),
   ).toBeNull();
+});
+
+test('yearBoundaryDates uses previous close and that year last close', () => {
+  const points = [
+    point('2014-12-31'),
+    point('2015-01-05'),
+    point('2015-12-31'),
+    point('2016-01-04'),
+  ];
+  expect(yearBoundaryDates(points, 2014)).toEqual({
+    start: '2014-12-31',
+    end: '2014-12-31',
+  });
+  expect(yearBoundaryDates(points, 2015)).toEqual({
+    start: '2014-12-31',
+    end: '2015-12-31',
+  });
+  expect(yearBoundaryDates(points, 2017)).toBeNull();
 });
 
 test('rebase starts a late index at its own first close', () => {

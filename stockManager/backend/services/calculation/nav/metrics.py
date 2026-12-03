@@ -11,6 +11,7 @@ from backend.common.types import (
     NavMetricsByRange,
     NavMetricsData,
     NavPointData,
+    NavYearPnl,
 )
 from backend.services.calculation.nav.benchmarks import (
     align_benchmark_closes,
@@ -206,13 +207,69 @@ def compute_metrics_by_range(points: list[NavPointData]) -> NavMetricsByRange:
     }
 
 
+def compute_yearly_pnl(
+    points: list[NavPointData],
+    assets: list[float],
+    flows_by_session: dict[date, float],
+    income_cash: float,
+    *,
+    today: date | None = None,
+) -> list[NavYearPnl]:
+    """按自然年汇总净值法盈亏。
+
+    起点为上一年最后交易日收盘；首年没有上一年时净值为 1、资产为 0。
+    金额 = 期末资产 − 期初资产 − 期间净出入金 + 按交易日分摊的逆回购。
+    比例 = 期末 navDisplay / 期初 navDisplay − 1。
+    """
+    if not points:
+        return []
+    if len(assets) != len(points):
+        raise ValueError('assets 须与净值点一一对应')
+
+    as_of = today or date.today()
+    daily_income = income_cash / len(points)
+    yearly: list[NavYearPnl] = []
+    anchor_asset = 0.0
+    anchor_nav = 1.0
+    anchor_date: date | None = None
+    index = 0
+    while index < len(points):
+        year = _point_date(points[index]).year
+        end = index
+        while end + 1 < len(points) and _point_date(points[end + 1]).year == year:
+            end += 1
+        end_date = _point_date(points[end])
+        net_flow = sum(
+            amount
+            for day, amount in flows_by_session.items()
+            if day <= end_date and (anchor_date is None or day > anchor_date)
+        )
+        end_nav = points[end]['navDisplay']
+        return_ratio = end_nav / anchor_nav - 1.0 if anchor_nav > EPS else 0.0
+        yearly.append({
+            'year': year,
+            'profit': assets[end] - anchor_asset - net_flow + daily_income * (end - index + 1),
+            'returnRatio': return_ratio,
+            'partial': year == as_of.year,
+            'startNav': anchor_nav,
+            'endNav': end_nav,
+        })
+        anchor_asset = assets[end]
+        anchor_nav = end_nav
+        anchor_date = end_date
+        index = end + 1
+    return yearly
+
+
 def assemble_nav_analysis(
     db_points: list[tuple[date, float]],
     income_cash: float,
     origin_cash: float,
     *,
+    assets: list[float],
     updated_at: str | None = None,
     benchmark_closes: DailyCloseByCode | None = None,
+    flows_by_session: dict[date, float] | None = None,
 ) -> NavAnalysisResult:
     """组装 API / Redis 缓存 payload。"""
     points = apply_income_cash_display(db_points, income_cash, origin_cash)
@@ -226,6 +283,12 @@ def assemble_nav_analysis(
         'points': points,
         'metrics': compute_metrics_by_range(points),
         'benchmarks': benchmark_metas(),
+        'yearly': compute_yearly_pnl(
+            points,
+            assets,
+            flows_by_session or {},
+            income_cash,
+        ),
         'incomeCash': income_cash,
         'originCash': origin_cash,
         'lastDate': points[-1]['date'] if points else None,

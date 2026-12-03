@@ -205,10 +205,20 @@ declare namespace API {
     oneYear: NavMetrics;
   };
 
+  type NavYearPnl = {
+    year: number;
+    profit: number;
+    returnRatio: number;
+    partial: boolean;
+    startNav: number;
+    endNav: number;
+  };
+
   type NavAnalysisData = {
     points: NavPoint[];
     metrics: NavMetricsByRange;
     benchmarks?: NavBenchmarkMeta[];
+    yearly?: NavYearPnl[];
     incomeCash: number;
     originCash: number;
     lastDate: string | null;

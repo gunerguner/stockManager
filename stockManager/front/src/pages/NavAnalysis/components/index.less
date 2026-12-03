@@ -41,6 +41,69 @@
   }
 }
 
+.nav-year-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+.nav-year-tile {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--ant-border-radius);
+  line-height: 1.3;
+
+  &--up {
+    background: var(--ant-color-error-bg);
+  }
+
+  &--down {
+    background: var(--ant-color-success-bg);
+  }
+
+  &--flat {
+    background: var(--ant-color-fill-quaternary);
+  }
+}
+
+.nav-year-tile__year {
+  color: var(--ant-color-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.nav-year-tile__partial {
+  margin-left: 4px;
+  color: var(--ant-color-text-tertiary);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.nav-year-tile__profit {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nav-year-tile__ratio {
+  overflow: hidden;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .nav-legend {
   display: flex;
   flex-wrap: wrap;
@@ -115,5 +178,28 @@
 @media (max-width: @screen-md) {
   .nav-toolbar {
     margin-bottom: 12px;
+  }
+
+  .nav-chart {
+    margin-top: 12px;
+  }
+
+  .nav-year-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .nav-year-tile {
+    padding: 6px;
+  }
+
+  .nav-year-tile__profit {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .nav-year-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -62,7 +62,16 @@ class Integrate:
     def get_nav_analysis(cls, user: User) -> NavAnalysisResult:
         cached = CacheRepository.get_nav_analysis(user.pk)
         all_metrics = ((cached or {}).get('metrics') or {}).get('all') or {}
-        if cached is not None and nav_cache_has_benchmarks(cached) and 'totalReturn' in all_metrics:
+        yearly = (cached or {}).get('yearly')
+        yearly_ready = isinstance(yearly, list) and (
+            not yearly or 'startNav' in yearly[0]
+        )
+        if (
+            cached is not None
+            and nav_cache_has_benchmarks(cached)
+            and 'totalReturn' in all_metrics
+            and yearly_ready
+        ):
             return cached
         result = NavAnalysis.build(user)
         CacheRepository.set_nav_analysis(user.pk, result)

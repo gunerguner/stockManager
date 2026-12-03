@@ -210,6 +210,31 @@ export function navHasBenchmarkClose(points: API.NavPoint[]): boolean {
   );
 }
 
+export type YearBoundary = {
+  start: string;
+  end: string;
+};
+
+/** 该自然年在全量净值序列上的起止交易日。起点为上一年最后收盘，首年用序列第一天。 */
+export function yearBoundaryDates(
+  points: API.NavPoint[],
+  year: number,
+): YearBoundary | null {
+  const first = points.findIndex((point) => Number(point.date.slice(0, 4)) === year);
+  if (first < 0) return null;
+  let last = first;
+  while (
+    last + 1 < points.length &&
+    Number(points[last + 1].date.slice(0, 4)) === year
+  ) {
+    last += 1;
+  }
+  return {
+    start: first > 0 ? points[first - 1].date : points[first].date,
+    end: points[last].date,
+  };
+}
+
 export function navKeepDates(metrics: API.NavMetrics): string[] {
   const { maxNav, drawdown } = metrics;
   return [

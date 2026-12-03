@@ -1,6 +1,11 @@
 from datetime import date
 
-from backend.services.calculation.nav.metrics import apply_income_cash_display, compute_metrics
+from backend.services.calculation.nav.events import cash_flows_on_sessions
+from backend.services.calculation.nav.metrics import (
+    apply_income_cash_display,
+    compute_metrics,
+    compute_yearly_pnl,
+)
 
 
 def test_empty_points_yield_empty_display_and_zero_metrics():
@@ -50,3 +55,69 @@ def test_max_drawdown_from_peak_to_trough():
     assert drawdown["peakDate"] == "2024-01-02"
     assert drawdown["troughDate"] == "2024-01-03"
     assert drawdown["recovered"] is True
+
+
+def test_cash_flows_roll_onto_next_session():
+    sessions = [date(2024, 12, 31), date(2025, 1, 2)]
+    flows = cash_flows_on_sessions(
+        [{'date': '2025-01-01', 'amount': 500.0}],
+        sessions,
+    )
+    assert flows == {date(2025, 1, 2): 500.0}
+
+
+def test_yearly_pnl_starts_from_unit_nav_and_excludes_cross_year_flows():
+    points = apply_income_cash_display(
+        [
+            (date(2024, 12, 31), 1.1),
+            (date(2025, 6, 2), 1.21),
+        ],
+        income_cash=0.0,
+        origin_cash=10000.0,
+    )
+    yearly = compute_yearly_pnl(
+        points,
+        [11000.0, 24200.0],
+        {
+            date(2024, 12, 31): 10000.0,
+            date(2025, 1, 2): 11000.0,
+        },
+        0.0,
+        today=date(2025, 6, 2),
+    )
+    assert yearly[0]['year'] == 2024
+    assert yearly[0]['startNav'] == 1.0
+    assert yearly[0]['endNav'] == 1.1
+    assert yearly[1]['startNav'] == 1.1
+    assert yearly[1]['endNav'] == 1.21
+    assert yearly[0]['profit'] == 1000.0
+    assert abs(yearly[0]['returnRatio'] - 0.1) < 1e-9
+    assert yearly[0]['partial'] is False
+    assert yearly[1]['year'] == 2025
+    assert yearly[1]['profit'] == 2200.0
+    assert abs(yearly[1]['returnRatio'] - 0.1) < 1e-9
+    assert yearly[1]['partial'] is True
+    assert sum(item['profit'] for item in yearly) == 24200.0 - 21000.0
+
+
+def test_yearly_pnl_spreads_income_cash_by_trading_days():
+    points = apply_income_cash_display(
+        [
+            (date(2024, 12, 31), 1.0),
+            (date(2025, 1, 2), 1.0),
+        ],
+        income_cash=100.0,
+        origin_cash=10000.0,
+    )
+    yearly = compute_yearly_pnl(
+        points,
+        [10000.0, 10000.0],
+        {date(2024, 12, 31): 10000.0},
+        100.0,
+        today=date(2026, 1, 1),
+    )
+    assert yearly[0]['profit'] == 50.0
+    assert yearly[1]['profit'] == 50.0
+    assert abs(yearly[0]['returnRatio'] - (points[0]['navDisplay'] / 1.0 - 1.0)) < 1e-12
+    assert abs(yearly[1]['returnRatio'] - (points[1]['navDisplay'] / points[0]['navDisplay'] - 1.0)) < 1e-12
+    assert yearly[1]['partial'] is False

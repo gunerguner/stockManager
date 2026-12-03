@@ -4,6 +4,7 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import { useProfitLossColors } from '@/hooks/useProfitLossColors';
 import { NavChart } from './NavChart';
 import { NavMetricsPanel } from './NavMetrics';
+import { NavYearTiles } from './NavYearTiles';
 import {
   BENCHMARK_LINE_COLOR,
   emptyNavMetrics,
@@ -11,6 +12,7 @@ import {
   filterNavPoints,
   navHasBenchmarkClose,
   navKeepDates,
+  yearBoundaryDates,
   type NavRangeKey,
 } from './navStat';
 import './index.less';
@@ -38,6 +40,7 @@ export const NavContent: React.FC<NavContentProps> = ({
   const { token } = theme.useToken();
   const { colorFromValue } = useProfitLossColors();
   const [showDrawdown, setShowDrawdown] = useState(false);
+  const [hoveredYear, setHoveredYear] = useState<number | null>(null);
   const [hiddenKeys, setHiddenKeys] = useState<API.NavBenchmarkKey[]>([]);
   const toggleBenchmark = useCallback((key: API.NavBenchmarkKey) => {
     setHiddenKeys((prev) =>
@@ -46,7 +49,26 @@ export const NavContent: React.FC<NavContentProps> = ({
   }, []);
 
   const metrics = data?.metrics?.[range] ?? emptyNavMetrics();
-  const keepDates = useMemo(() => navKeepDates(metrics), [metrics]);
+  const yearBounds = useMemo(
+    () =>
+      (data?.yearly ?? []).flatMap((item) => {
+        const boundary = yearBoundaryDates(data?.points ?? [], item.year);
+        return boundary ? [{ year: item.year, ...boundary }] : [];
+      }),
+    [data?.points, data?.yearly],
+  );
+  const yearSpan = useMemo(
+    () =>
+      range === 'all' && hoveredYear != null
+        ? (yearBounds.find((item) => item.year === hoveredYear) ?? null)
+        : null,
+    [hoveredYear, range, yearBounds],
+  );
+  const keepDates = useMemo(() => {
+    const dates = navKeepDates(metrics);
+    if (range !== 'all') return dates;
+    return [...dates, ...yearBounds.flatMap((item) => [item.start, item.end])];
+  }, [metrics, range, yearBounds]);
 
   const filteredPoints = useMemo(
     () => filterNavPoints(data?.points ?? [], range, keepDates),
@@ -123,7 +145,11 @@ export const NavContent: React.FC<NavContentProps> = ({
               maxNav={metrics.maxNav}
               drawdown={metrics.drawdown}
               showDrawdown={showDrawdown}
+              yearSpan={yearSpan}
             />
+            {range === 'all' && (data?.yearly?.length ?? 0) > 0 ? (
+              <NavYearTiles years={data?.yearly ?? []} onYearHover={setHoveredYear} />
+            ) : null}
             {benchmarks.length > 0 ? (
               <Typography.Text type="secondary" className="nav-chart__note">
                 指数为价格指数，不含分红；组合净值含分红。虚线表示该指数在区间起点尚无行情，从自身起点归一，不计算超额。
