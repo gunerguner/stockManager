@@ -1,6 +1,6 @@
 """Operation 缓存序列化/反序列化"""
 import json
-from datetime import datetime
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -70,7 +70,7 @@ def _operation_from_cache(code: str, op_data: dict, user_id: int) -> Operation:
     op._state = state
     setattr(op, "user_id", user_id)
     op.stock_meta = StockMeta(code=code)
-    op.date = datetime.strptime(op_data["date"], "%Y-%m-%d").date()
+    op.date = date.fromisoformat(op_data["date"])
     for field in _OPERATION_FIELDS:
         if field == "sortOrder":
             setattr(op, field, op_data.get(field, 0))

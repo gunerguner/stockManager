@@ -1,7 +1,7 @@
 """净值回放事件：日期解析、分组、非交易日对齐（纯计算）"""
 from bisect import bisect_left
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date
 
 from backend.common.types import CashFlowList, OperationDict
 from backend.common.utils import operation_sort_key
@@ -12,7 +12,7 @@ from backend.common.thresholds import MIN_MONEY
 def _parse_flow_date(value: str | date) -> date:
     if isinstance(value, date):
         return value
-    return datetime.strptime(value, '%Y-%m-%d').date()
+    return date.fromisoformat(value)
 
 
 def resolve_start_date(
@@ -59,8 +59,7 @@ def group_operations(
 def group_cash_flows(cash_flow_list: CashFlowList) -> dict[date, list[float]]:
     by_date: dict[date, list[float]] = defaultdict(list)
     for flow in cash_flow_list:
-        amount = float(flow.get('amount') or 0)
-        if abs(amount) < MIN_MONEY:
+        if abs(amount := float(flow.get('amount') or 0)) < MIN_MONEY:
             continue
         by_date[_parse_flow_date(flow['date'])].append(amount)
     return by_date

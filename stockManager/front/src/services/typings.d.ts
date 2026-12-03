@@ -9,6 +9,11 @@ declare namespace API {
     message?: string;
   };
 
+  /** 带 data 载荷的通用响应 */
+  type ApiResult<T> = BaseResult & {
+    data?: T;
+  };
+
   type UserResult = BaseResult & {
     info?: CurrentUser;
   };
@@ -30,13 +35,9 @@ declare namespace API {
     autoLogin?: boolean;
   };
 
-  type OperationsResult = BaseResult & {
-    data?: Record<string, Operation[]>;
-  };
+  type OperationsResult = ApiResult<Record<string, Operation[]>>;
 
-  type StockResult = BaseResult & {
-    data?: StockData;
-  };
+  type StockResult = ApiResult<StockData>;
 
   type StockData = {
     stocks: Stock[];
@@ -110,18 +111,14 @@ declare namespace API {
     reserve: number;
   };
 
-  type DividendResult = BaseResult & {
-    data?: DividendUpdate[];
-  };
+  type DividendResult = ApiResult<DividendUpdate[]>;
 
   type DividendUpdate = {
     code: string;
     name: string;
   };
 
-  type ClearCacheResult = BaseResult & {
-    data?: { deletedCount: number };
-  };
+  type ClearCacheResult = ApiResult<{ deletedCount: number }>;
 
   type WatchItem = {
     code: string;
@@ -140,9 +137,7 @@ declare namespace API {
     hidden: boolean;
   };
 
-  type WatchlistResult = BaseResult & {
-    data?: WatchItem[];
-  };
+  type WatchlistResult = ApiResult<WatchItem[]>;
 
   type TradingTimeStatus = {
     market: 'cn' | 'hk';
@@ -150,9 +145,7 @@ declare namespace API {
     message: string;
   };
 
-  type TradingStatusResult = BaseResult & {
-    data?: TradingTimeStatus[];
-  };
+  type TradingStatusResult = ApiResult<TradingTimeStatus[]>;
 
   type NavBenchmarkKey = 'hs300' | 'cyb' | 'kc50';
 
@@ -225,14 +218,10 @@ declare namespace API {
     updatedAt: string | null;
   };
 
-  type NavAnalysisResult = BaseResult & {
-    data?: NavAnalysisData;
-  };
+  type NavAnalysisResult = ApiResult<NavAnalysisData>;
 
-  type NavRefreshResult = BaseResult & {
-    data?: {
-      written: number;
-      pointCount: number;
-    };
-  };
+  type NavRefreshResult = ApiResult<{
+    written: number;
+    pointCount: number;
+  }>;
 }

@@ -82,9 +82,7 @@ class Dividend:
             for row in fetch_dividends(code, first_query_year, year_now):
                 dividend_date_str = row["date"]
                 try:
-                    dividend_date = datetime.datetime.strptime(
-                        dividend_date_str, "%Y-%m-%d"
-                    ).date()
+                    dividend_date = datetime.date.fromisoformat(dividend_date_str)
                 except (ValueError, TypeError) as e:
                     logger.warning(f"分红日期格式解析失败: {dividend_date_str}, 错误: {e}")
                     continue

@@ -1,6 +1,6 @@
 """净值展示摊入与区间指标（纯函数）"""
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from backend.common.thresholds import EPS
 from backend.common.types import (
@@ -79,8 +79,8 @@ def _build_drawdown_period(
         )
     ) is not None:
         end_date = points[recovery_idx]['date']
-        trough_d = datetime.strptime(trough_date, '%Y-%m-%d').date()
-        recover_d = datetime.strptime(end_date, '%Y-%m-%d').date()
+        trough_d = date.fromisoformat(trough_date)
+        recover_d = date.fromisoformat(end_date)
         return {
             'peakDate': peak_date,
             'troughDate': trough_date,
@@ -168,7 +168,7 @@ def compute_metrics(points: list[NavPointData]) -> NavMetricsData:
 
 
 def _point_date(point: NavPointData) -> date:
-    return datetime.strptime(point['date'], '%Y-%m-%d').date()
+    return date.fromisoformat(point['date'])
 
 
 def _slice_with_prev_close(

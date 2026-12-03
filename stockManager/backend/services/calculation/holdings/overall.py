@@ -2,7 +2,7 @@
 
 个股金额类字段已统一为人民币（CNY）；本模块直接汇总，不再对港股二次乘汇率。
 """
-import datetime
+from datetime import date
 from typing import cast
 
 from pyxirr import xirr
@@ -20,7 +20,7 @@ def calculate_xirr(cash_flow_list: CashFlowList, total_asset: float) -> float:
     try:
         pairs = [
             (
-                datetime.datetime.strptime(date_str, '%Y-%m-%d').date()
+                date.fromisoformat(date_str)
                 if isinstance(date_str, str)
                 else date_str,
                 float(-amount),
@@ -34,7 +34,7 @@ def calculate_xirr(cash_flow_list: CashFlowList, total_asset: float) -> float:
             return 0.0
 
         dates, amounts = map(list, zip(*pairs))
-        dates.append(datetime.date.today())
+        dates.append(date.today())
         amounts.append(float(total_asset))
 
         if not (any(amt > 0 for amt in amounts) and any(amt < 0 for amt in amounts)):

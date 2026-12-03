@@ -13,8 +13,7 @@ _thread_local = threading.local()
 
 
 def _get_session() -> requests.Session:
-    session = getattr(_thread_local, "session", None)
-    if session is None:
+    if (session := getattr(_thread_local, "session", None)) is None:
         session = requests.Session()
         session.headers.setdefault("User-Agent", _DEFAULT_UA)
         _thread_local.session = session

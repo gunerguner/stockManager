@@ -86,8 +86,7 @@ def _get_cached_prices(code_list: list[str]) -> tuple[RealtimePriceDict, list[st
             logger.error(f"批量获取股价缓存失败: {e}")
             batch = {key: cache.get(key) for key in cache_keys}
         for code, cache_key in zip(codes, cache_keys, strict=False):
-            data = batch.get(cache_key)
-            if data and _PRICE_FIELDS.issubset(data):
+            if (data := batch.get(cache_key)) and _PRICE_FIELDS.issubset(data):
                 cached[code] = data
             else:
                 missing.append(code)

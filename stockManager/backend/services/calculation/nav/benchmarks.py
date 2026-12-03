@@ -62,8 +62,9 @@ def align_benchmark_closes(
     for day in dates:
         raw = dict(empty_benchmark_closes())
         for spec in BENCHMARKS:
-            close = (closes_by_code.get(spec.code) or {}).get(day)
-            if close is not None and close > 0:
+            if (
+                close := (closes_by_code.get(spec.code) or {}).get(day)
+            ) is not None and close > 0:
                 raw[spec.key] = float(close)
         aligned.append(cast(NavBenchmarkCloses, raw))
     return aligned

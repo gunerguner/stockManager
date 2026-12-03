@@ -27,13 +27,12 @@ def _load_rates(start: date, end: date) -> DailyFxSeries:
 
 def _load_latest_before(day: date) -> tuple[date, float] | None:
     """区间起点之前最近一条有效汇率，供向前填充。"""
-    row = (
-        HkdCnyDailyRate.objects.filter(date__lt=day, close__gt=0)
+    if (
+        row := HkdCnyDailyRate.objects.filter(date__lt=day, close__gt=0)
         .order_by("-date")
         .values_list("date", "close")
         .first()
-    )
-    if row is None:
+    ) is None:
         return None
     return row[0], float(row[1])
 

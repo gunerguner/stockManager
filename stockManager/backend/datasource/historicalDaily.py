@@ -8,7 +8,7 @@ K 线行格式：[日期, 开, 收, 高, 低, 量]，收盘价位于索引 2。
 - A 股：newfqkline，取 day
 - 港股：hkfqkline，取 day（不用 qfq）
 """
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from time import sleep
 
 from backend.common import logger
@@ -36,7 +36,7 @@ def _parse_closes_from_node(node: dict) -> dict[date, float]:
         if not isinstance(row, list) or len(row) <= _CLOSE_INDEX:
             continue
         try:
-            d = datetime.strptime(str(row[0])[:10], "%Y-%m-%d").date()
+            d = date.fromisoformat(str(row[0])[:10])
             close = float(row[_CLOSE_INDEX])
         except (ValueError, TypeError):
             continue

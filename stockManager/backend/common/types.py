@@ -120,9 +120,8 @@ class WatchItemDict(TypedDict):
     hidden: bool
 
 
-class WatchResultItem(TypedDict, total=False):
-    """关注列表 API 返回项"""
-    code: str
+class WatchResultItem(WatchItemDict):
+    """关注列表 API 返回项（在原始项基础上补充行情/估值）"""
     name: str
     priceNow: float | None
     offsetToday: float
@@ -130,12 +129,6 @@ class WatchResultItem(TypedDict, total=False):
     histHigh: float | None  # 近 6 年历史最高价
     pb: float | None
     pe: float | None
-    risk: str
-    opportunity: str
-    leftPoint: float | None
-    trendPoint: float | None
-    bloodPoint: float | None
-    hidden: bool
 
 
 class ValuationData(TypedDict):
@@ -227,8 +220,7 @@ OperationDataDict = dict[str, list[OperationData]]
 RealtimePriceDict = dict[str, RealtimePriceData]
 
 # 日频行情 / 净值持仓窗口
-DateRange = tuple[date, date]
-DateRangeList = list[DateRange]
+DateRangeList = list[tuple[date, date]]  # [(start, end), ...]
 HoldingWindows = dict[str, DateRangeList]  # code -> [(start, end), ...]
 DailyCloseSeries = dict[date, float]  # date -> close
 DailyCloseByCode = dict[str, DailyCloseSeries]  # code -> series

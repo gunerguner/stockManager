@@ -68,12 +68,9 @@ def _fetch_cn(code_list: list[str]) -> RealtimePriceDict:
 
 def _parse_hk_quote(payload: str) -> RealtimePriceData | None:
     """只取名称/现价/昨收。腾讯港股均价等字段常为空，不能整行 float。"""
-    fields = payload.split("~")
-    if len(fields) <= _HK_CLOSE_IDX:
+    if len(fields := payload.split("~")) <= _HK_CLOSE_IDX:
         return None
-    price_raw = fields[_HK_PRICE_IDX]
-    close_raw = fields[_HK_CLOSE_IDX]
-    if not price_raw or not close_raw:
+    if not (price_raw := fields[_HK_PRICE_IDX]) or not (close_raw := fields[_HK_CLOSE_IDX]):
         return None
     return _build_price(
         {
@@ -97,15 +94,13 @@ def _fetch_hk(code_list: list[str]) -> RealtimePriceDict:
     parsed: dict[str, RealtimePriceData] = {}
     for match in _HK_QUOTE_RE.finditer(text):
         api_code, payload = match.group(1), match.group(2)
-        data = _parse_hk_quote(payload)
-        if data is None:
+        if (data := _parse_hk_quote(payload)) is None:
             logger.warning(f"港股 {api_code} 行情字段无效，已跳过")
             continue
         parsed[api_code] = data
 
     result: RealtimePriceDict = {}
     for code in code_list:
-        data = parsed.get(hk_api_code(code))
-        if data:
+        if data := parsed.get(hk_api_code(code)):
             result[code] = data
     return result
