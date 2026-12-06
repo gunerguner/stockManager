@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
-import { Alert, message, Card, ConfigProvider } from 'antd';
+import { Alert, App, Card, ConfigProvider } from 'antd';
 import { ProForm, ProFormText } from '@ant-design/pro-components';
 import { Link, history, useModel } from '@umijs/max';
 
@@ -13,7 +13,7 @@ import styles from './index.less';
 const redirectTo = (delay = 10) => {
   setTimeout(() => {
     const redirect = new URLSearchParams(window.location.search).get('redirect');
-    history?.push(redirect || '/');
+    history.push(redirect || '/');
   }, delay);
 };
 
@@ -21,7 +21,8 @@ const LoginMessage: React.FC<{ content: string }> = ({ content }) => (
   <Alert className={styles.loginMessage} title={content} type="error" showIcon />
 );
 
-const Login: React.FC = () => {
+const LoginForm: React.FC = () => {
+  const { message } = App.useApp();
   const [submitting, setSubmitting] = useState(false);
   const [loginError, setLoginError] = useState(false);
   const { initialState, setInitialState } = useModel('@@initialState');
@@ -38,7 +39,7 @@ const Login: React.FC = () => {
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [initialState?.currentUser]);
+  }, [initialState?.currentUser, message]);
 
   const handleSubmit = async (values: API.LoginParams) => {
     setSubmitting(true);
@@ -71,7 +72,6 @@ const Login: React.FC = () => {
   };
 
   return (
-    <ConfigProvider theme={lightThemeConfig}>
       <div className={styles.container}>
         <div className={styles.layout}>
           <div className={styles.brandPanel}>
@@ -129,8 +129,15 @@ const Login: React.FC = () => {
         </div>
         <Footer />
       </div>
-    </ConfigProvider>
   );
 };
+
+const Login: React.FC = () => (
+  <ConfigProvider theme={lightThemeConfig}>
+    <App>
+      <LoginForm />
+    </App>
+  </ConfigProvider>
+);
 
 export default Login;

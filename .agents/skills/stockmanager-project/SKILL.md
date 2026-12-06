@@ -15,7 +15,9 @@ stockManager/                 # Git 根
 ├── README.md / README.zh-CN.md
 ├── install.sh
 ├── scripts/test.sh           # 全量测试；--if-dirty 有改动才跑
-├── .agents/                  # 项目 skill
+├── .agents/                  # 给 AI 看的约定与技能（人类文档不放这里）
+│   ├── AGENTS.md             # Agent 完成标准（改业务代码须跑测试）
+│   └── skills/               # stockmanager-project、code-style
 ├── docker/
 └── stockManager/             # 应用根（注意嵌套同名目录）
     ├── manage.py
@@ -41,7 +43,7 @@ stockManager/                 # Git 根
 
 | 层 | 技术 |
 |----|------|
-| 后端 | Python ≥3.13，Django **6.x**，Gunicorn（Docker） |
+| 后端 | Python **3.14**，Django **6.x**，Gunicorn（Docker） |
 | 前端 | Umi Max **4.7**，**Utoopack**（`utoopack: {}`，`mfsu: false`），React **19**，antd **6**，utoo（`ut`），Node ≥20 |
 | 缓存 | Redis + `django-redis`（逻辑 key 前缀由 Django 管理） |
 | 数据库 | **SQLite** 仅此一种 |
@@ -180,7 +182,7 @@ Django Admin：`/sys/admin/`（**无**独立 `/admin` 前端路由）。头像�
 
 ## 测试
 
-自动化回归见 [references/testing.md](references/testing.md)。改完 `backend/`、`front/src/` 或测试后，结束前执行：
+自动化回归见 [references/testing.md](references/testing.md)；完成标准（必须 Shell 实际跑测、全绿才算完成）见 [AGENTS.md](../../AGENTS.md)。改完 `backend/`、`front/src/` 或测试后，结束前执行：
 
 ```bash
 ./scripts/test.sh --if-dirty
@@ -191,6 +193,8 @@ Django Admin：`/sys/admin/`（**无**独立 `/admin` 前端路由）。头像�
 补充人工抽查（测试未覆盖的外网路径）：登录 → `/list` → `/profit-analysis` → `/transaction` → `/watch` → `/nav-analysis` → 头像菜单除权刷新（普通用户即可）→（管理员）清缓存。前端类型：`ut run type-check`。
 
 ## 编码约定
+
+代码长相（重复、现代语法、规模、测试）见 [code-style skill](../code-style/SKILL.md)。本节约分层与命名。
 
 - 编排/计算类用 **classmethod**（`Integrate`、`Calculator`、`StockHold`、`Dividend`、`CacheRepository`、`NavAnalysis`），无重度 DI；行情/汇率/缓存 store 层为**模块级函数**（如 `fetch_prices`、`market.prices.query_prices`、`market.fx.get_hkd_cny_rate`）
 - 模型/API JSON 字段多为 **camelCase**（`operationType`、`stockType`）

@@ -97,23 +97,50 @@ def _build_drawdown_period(
     }
 
 
+def _sharpe_ratio(returns: list[float]) -> float:
+    if len(returns) < 2:
+        return 0.0
+    mean = sum(returns) / len(returns)
+    variance = sum((item - mean) ** 2 for item in returns) / (len(returns) - 1)
+    std = math.sqrt(variance)
+    if std <= EPS:
+        return 0.0
+    return (mean / std) * math.sqrt(_TRADING_DAYS_PER_YEAR)
+
+
+def _max_drawdown(navs: list[float]) -> tuple[float, int, int]:
+    running_peak = navs[0]
+    running_peak_idx = 0
+    max_drawdown = 0.0
+    peak_idx = 0
+    trough_idx = 0
+    for index, value in enumerate(navs):
+        if value > running_peak:
+            running_peak = value
+            running_peak_idx = index
+        if running_peak <= 0:
+            continue
+        drawdown = value / running_peak - 1.0
+        if drawdown < max_drawdown:
+            max_drawdown = drawdown
+            peak_idx = running_peak_idx
+            trough_idx = index
+    return max_drawdown, peak_idx, trough_idx
+
+
 def compute_metrics(points: list[NavPointData]) -> NavMetricsData:
     """基于展示净值序列计算年化 / 夏普 / 最大回撤 / 卡玛（rf=0）及图表锚点。"""
     empty = _empty_metrics()
     if not points:
         return empty
 
-    max_nav_idx = max(range(len(points)), key=lambda i: points[i]['navDisplay'])
-    max_nav: NavMaxNavMarker = {
-        'date': points[max_nav_idx]['date'],
-        'display': points[max_nav_idx]['navDisplay'],
-    }
+    peak = max(points, key=lambda point: point['navDisplay'])
+    max_nav: NavMaxNavMarker = {'date': peak['date'], 'display': peak['navDisplay']}
     empty['maxNav'] = max_nav
-
     if len(points) < 2:
         return empty
 
-    navs = [p['navDisplay'] for p in points]
+    navs = [point['navDisplay'] for point in points]
     start, end = navs[0], navs[-1]
     days = len(navs) - 1
     if start <= 0 or days <= 0:
@@ -121,36 +148,11 @@ def compute_metrics(points: list[NavPointData]) -> NavMetricsData:
 
     total_return = end / start - 1.0
     annualized_return = (end / start) ** (_TRADING_DAYS_PER_YEAR / days) - 1.0
-
-    rets = _daily_returns(navs)
-    sharpe_ratio = 0.0
-    if len(rets) >= 2:
-        mean = sum(rets) / len(rets)
-        var = sum((r - mean) ** 2 for r in rets) / (len(rets) - 1)
-        std = math.sqrt(var)
-        if std > EPS:
-            sharpe_ratio = (mean / std) * math.sqrt(_TRADING_DAYS_PER_YEAR)
-
-    running_peak = navs[0]
-    running_peak_idx = 0
-    max_drawdown = 0.0
-    dd_peak_idx = 0
-    trough_idx = 0
-    for i, v in enumerate(navs):
-        if v > running_peak:
-            running_peak = v
-            running_peak_idx = i
-        if running_peak > 0:
-            dd = v / running_peak - 1.0
-            if dd < max_drawdown:
-                max_drawdown = dd
-                dd_peak_idx = running_peak_idx
-                trough_idx = i
-
+    max_drawdown, peak_idx, trough_idx = _max_drawdown(navs)
     if abs(max_drawdown) > EPS:
         calmar_ratio = annualized_return / abs(max_drawdown)
         drawdown: NavDrawdownPeriod | None = _build_drawdown_period(
-            points, navs, dd_peak_idx, trough_idx
+            points, navs, peak_idx, trough_idx
         )
     else:
         calmar_ratio = 0.0
@@ -159,7 +161,7 @@ def compute_metrics(points: list[NavPointData]) -> NavMetricsData:
     return {
         'totalReturn': total_return,
         'annualizedReturn': annualized_return,
-        'sharpeRatio': sharpe_ratio,
+        'sharpeRatio': _sharpe_ratio(_daily_returns(navs)),
         'maxDrawdown': max_drawdown,
         'calmarRatio': calmar_ratio,
         'maxNav': max_nav,

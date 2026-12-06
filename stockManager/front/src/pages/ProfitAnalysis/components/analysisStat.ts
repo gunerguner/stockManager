@@ -134,7 +134,8 @@ export const buildAnalysisByStockType = (data: API.Stock[], incomeCash = 0) => {
   const stats = new Map(STOCK_TYPES.map((t) => [t.key, emptyStat(t.key, t.label)]));
   for (const stock of data) {
     const key = stock.isNew ? 'isNew' : TYPE_BY_API.get(stock.stockType)?.key;
-    if (key) addStockToStat(stats.get(key)!, stock);
+    const stat = key ? stats.get(key) : undefined;
+    if (stat) addStockToStat(stat, stock);
   }
   return withIncomeCash([...stats.values()], incomeCash);
 };

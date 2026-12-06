@@ -1,6 +1,6 @@
 # Build context: repository root (parent of docker/).
 # Backend image: API + Django Admin static only (no frontend build).
-FROM python:3.13-slim
+FROM python:3.14-slim
 
 WORKDIR /app
 

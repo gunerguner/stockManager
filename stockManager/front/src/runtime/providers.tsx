@@ -2,6 +2,15 @@ import React, { useLayoutEffect } from 'react';
 import { ConfigProvider, App } from 'antd';
 import { useModel } from '@umijs/max';
 import { getThemeConfig, providerComponentConfig } from '@/theme/themeConfig';
+import { bindAppNotice } from './feedback';
+
+function AppNoticeBinder() {
+  const { notification } = App.useApp();
+  useLayoutEffect(() => {
+    bindAppNotice(notification);
+  }, [notification]);
+  return null;
+}
 
 function ThemeConfigProvider({ children }: { children: React.ReactNode }) {
   const { actualTheme } = useModel('theme');
@@ -17,7 +26,10 @@ function ThemeConfigProvider({ children }: { children: React.ReactNode }) {
   // 慢一帧，造成白天/暗夜切换时 navbar 与页面的视觉异常。
   return (
     <ConfigProvider theme={getThemeConfig(actualTheme)} {...providerComponentConfig}>
-      <App>{children}</App>
+      <App>
+        <AppNoticeBinder />
+        {children}
+      </App>
     </ConfigProvider>
   );
 }

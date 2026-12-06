@@ -1,18 +1,12 @@
-// @ts-ignore
-/* eslint-disable */
 import { request } from '@umijs/max';
 import type { RequestOptions } from '@umijs/max';
 
 const API_BASE_URL = '';
 
-// 通用JSON请求头
 const JSON_HEADERS = {
   'Content-Type': 'application/json',
 };
 
-/**
- * 统一的GET请求封装
- */
 const getRequest = <T>(endpoint: string, options?: RequestOptions) => {
   return request<T>(`${API_BASE_URL}${endpoint}`, {
     method: 'GET',
@@ -21,9 +15,6 @@ const getRequest = <T>(endpoint: string, options?: RequestOptions) => {
   });
 };
 
-/**
- * 统一的POST请求封装
- */
 const postRequest = <T>(
   endpoint: string,
   data?: Record<string, unknown>,
@@ -53,7 +44,7 @@ export async function login(params: API.LoginParams, options?: RequestOptions) {
 
 /** 用户登出 POST /api/logout */
 export async function logout(options?: RequestOptions) {
-  return postRequest<Record<string, unknown>>('/api/logout', options);
+  return postRequest<Record<string, unknown>>('/api/logout', {}, options);
 }
 
 /** 获取操作列表 GET /api/operations */

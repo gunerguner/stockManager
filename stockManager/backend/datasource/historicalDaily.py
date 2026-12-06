@@ -38,7 +38,7 @@ def _parse_closes_from_node(node: dict) -> dict[date, float]:
         try:
             d = date.fromisoformat(str(row[0])[:10])
             close = float(row[_CLOSE_INDEX])
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             continue
         if close > 0:
             result[d] = close

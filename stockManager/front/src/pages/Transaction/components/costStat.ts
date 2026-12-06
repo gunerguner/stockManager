@@ -42,8 +42,13 @@ const getOrCreateYear = (yearMap: Map<string, CostListModel>, year: string) => {
 };
 
 const getOrCreateMonth = (yearRecord: CostListModel, month: string) => {
-  let record = yearRecord.subList!.find((m) => m.id === month);
-  if (!record) yearRecord.subList!.push((record = createEmptyRecord(month, 'month')));
+  const months = yearRecord.subList ?? [];
+  let record = months.find((item) => item.id === month);
+  if (!record) {
+    record = createEmptyRecord(month, 'month');
+    months.push(record);
+  }
+  yearRecord.subList = months;
   return record;
 };
 

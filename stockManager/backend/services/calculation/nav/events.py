@@ -2,6 +2,7 @@
 from bisect import bisect_left
 from collections import defaultdict
 from datetime import date
+from itertools import chain
 
 from backend.common.types import CashFlowList, OperationDict
 from backend.common.utils import operation_sort_key
@@ -47,7 +48,7 @@ def _align_events_to_sessions(
 def group_operations(
     operation_list: OperationDict,
 ) -> tuple[list[Operation], dict[date, list[Operation]]]:
-    all_ops = [op for ops in operation_list.values() for op in ops]
+    all_ops = list(chain.from_iterable(operation_list.values()))
     by_date: dict[date, list[Operation]] = defaultdict(list)
     for op in all_ops:
         by_date[op.date].append(op)

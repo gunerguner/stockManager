@@ -1,9 +1,7 @@
 import { useState, useCallback } from 'react';
-import { notification } from 'antd';
 import { getStocks, getOperations } from '@/services/api';
 import { hasApiData, isUnauthorized } from '@/utils/api';
-
-// ==================== 配置 ====================
+import { notifyError } from '@/runtime/feedback';
 
 const DEFAULT_STOCK_DATA: API.StockData = {
   stocks: [],
@@ -21,8 +19,6 @@ const DEFAULT_STOCK_DATA: API.StockData = {
     xirrAnnualized: 0,
   },
 };
-
-// ==================== Model ====================
 
 export default () => {
   const [stock, setStock] = useState<API.StockData>(DEFAULT_STOCK_DATA);
@@ -53,10 +49,7 @@ export default () => {
       setInitialized(true);
       return true;
     } catch {
-      notification.error({
-        title: '加载失败',
-        description: '获取持仓数据失败，请稍后重试',
-      });
+      notifyError('加载失败', '获取持仓数据失败，请稍后重试');
       return false;
     } finally {
       setLoading(false);

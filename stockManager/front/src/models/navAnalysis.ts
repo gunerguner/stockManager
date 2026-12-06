@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react';
-import { notification } from 'antd';
 import {
   getNavAnalysis,
   refreshNav,
@@ -7,6 +6,7 @@ import {
   type NavRefreshSpan,
 } from '@/services/api';
 import { hasApiData, isApiSuccess, isUnauthorized } from '@/utils/api';
+import { notifyError, notifySuccess } from '@/runtime/feedback';
 
 export default () => {
   const [data, setData] = useState<API.NavAnalysisData | null>(null);
@@ -32,10 +32,7 @@ export default () => {
       setInitialized(true);
       return true;
     } catch {
-      notification.error({
-        title: '加载失败',
-        description: '获取净值分析失败，请稍后重试',
-      });
+      notifyError('加载失败', '获取净值分析失败，请稍后重试');
       setData(null);
       return false;
     } finally {
@@ -58,28 +55,21 @@ export default () => {
         if (isApiSuccess(res)) {
           const spanLabel =
             span === 'week' ? '近一周' : span === 'quarter' ? '近三月' : '近一月';
-          notification.success({
-            title: '刷新成功',
-            description:
-              mode === 'full'
-                ? `全量刷新完成，共 ${res.data?.pointCount ?? 0} 个交易日`
-                : mode === 'recent'
-                  ? `${spanLabel}刷新完成，写入 ${res.data?.written ?? 0} 天`
-                  : `增量刷新完成，写入 ${res.data?.written ?? 0} 天`,
-          });
+          notifySuccess(
+            '刷新成功',
+            mode === 'full'
+              ? `全量刷新完成，共 ${res.data?.pointCount ?? 0} 个交易日`
+              : mode === 'recent'
+                ? `${spanLabel}刷新完成，写入 ${res.data?.written ?? 0} 天`
+                : `增量刷新完成，写入 ${res.data?.written ?? 0} 天`,
+          );
           await fetchNavAnalysis();
           return true;
         }
-        notification.error({
-          title: '刷新失败',
-          description: res.message || '刷新净值失败，请稍后重试',
-        });
+        notifyError('刷新失败', res.message || '刷新净值失败，请稍后重试');
         return false;
       } catch {
-        notification.error({
-          title: '刷新失败',
-          description: '刷新净值失败，请稍后重试',
-        });
+        notifyError('刷新失败', '刷新净值失败，请稍后重试');
         return false;
       } finally {
         setRefreshing(false);

@@ -40,8 +40,8 @@ export function downsampleNavPoints(
     return insertKeepDates(points, [...points], keepDates);
   }
   const sampled = points.filter((_, i) => i % step === 0);
-  const last = points.at(-1)!;
-  if (sampled.at(-1)?.date !== last.date) {
+  const last = points.at(-1);
+  if (last && sampled.at(-1)?.date !== last.date) {
     sampled.push(last);
   }
   return insertKeepDates(points, sampled, keepDates);
@@ -73,7 +73,8 @@ export function excessReturnVs(
   const sliced = sliceNavPointsByRange(points, range);
   if (sliced.length < 2) return null;
   const start = sliced[0];
-  const end = sliced.at(-1)!;
+  const end = sliced.at(-1);
+  if (!start || !end) return null;
   const navStart = start.navDisplay;
   const navEnd = end.navDisplay;
   const idxStart = start.benchmarks?.[key];

@@ -68,5 +68,5 @@ def safe_float(value: str, default: float = 0.0) -> float:
     """安全地将字符串转换为浮点数"""
     try:
         return float(value) if value else default
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return default

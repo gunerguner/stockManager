@@ -48,7 +48,7 @@ const AvatarDropdown: React.FC = () => {
           search: params.toString(),
         });
       }, 50);
-    } catch (error) {
+    } catch {
       // 登出失败由全局 errorHandler 处理
     }
   };
@@ -79,7 +79,7 @@ const AvatarDropdown: React.FC = () => {
               ),
             });
           }
-        } catch (error) {
+        } catch {
           modal.error({
             title: '操作失败',
             content: '更新除权信息失败，请稍后重试',

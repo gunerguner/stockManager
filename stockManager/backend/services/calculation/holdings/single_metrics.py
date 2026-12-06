@@ -62,110 +62,101 @@ class SingleStockMetrics:
         return market_value_cny - yesterday_value_cny - self.today_input_cny
 
 
+@dataclass
+class _Ledger:
+    current_hold_count: float = 0.0
+    yesterday_hold_count: float = 0.0
+    hold_total_pay_native: float = 0.0
+    hold_total_count: float = 0.0
+    current_overall_native: float = 0.0
+    current_overall_cny: float = 0.0
+    today_input_native: float = 0.0
+    today_input_cny: float = 0.0
+    total_fee_cny: float = 0.0
+    holding_start_date: datetime.date | None = None
+    holding_duration: int = 0
+
+
+def _apply_buy(ledger: _Ledger, operation: Operation, is_today: bool) -> None:
+    previous_hold_count = ledger.current_hold_count
+    ledger.current_hold_count += operation.count
+    cost_native = buy_cost_native(operation)
+    cost_cny = buy_outflow_cny(operation)
+    ledger.hold_total_pay_native += cost_native
+    ledger.hold_total_count += operation.count
+    ledger.current_overall_native += cost_native
+    ledger.current_overall_cny += cost_cny
+    if is_today:
+        ledger.today_input_native += cost_native
+        ledger.today_input_cny += cost_cny
+    if previous_hold_count < 1 and ledger.current_hold_count >= 1:
+        ledger.holding_start_date = operation.date
+
+
+def _apply_sell(ledger: _Ledger, operation: Operation, is_today: bool) -> None:
+    previous_hold_count = ledger.current_hold_count
+    ledger.current_hold_count -= operation.count
+    proceeds_native = sell_proceeds_native(operation)
+    inflow_cny = sell_inflow_cny(operation)
+    ledger.current_overall_native -= proceeds_native
+    ledger.current_overall_cny -= inflow_cny
+    if is_today:
+        ledger.today_input_native -= proceeds_native
+        ledger.today_input_cny -= inflow_cny
+    if previous_hold_count >= 1 and ledger.current_hold_count < 1 and ledger.holding_start_date:
+        ledger.holding_duration += (operation.date - ledger.holding_start_date).days
+        ledger.holding_start_date = None
+    if ledger.current_hold_count == 0:
+        ledger.hold_total_pay_native = 0.0
+        ledger.hold_total_count = 0.0
+
+
+def _apply_dividend(ledger: _Ledger, operation: Operation, hkd_cny_rate: float) -> None:
+    multiplier = dividend_multiplier(operation)
+    ledger.hold_total_count += ledger.hold_total_count * multiplier
+    ledger.current_overall_native -= dividend_cash_native(
+        operation, ledger.current_hold_count, hkd_cny_rate
+    )
+    ledger.current_overall_cny -= dividend_cash_cny(operation, ledger.current_hold_count)
+    ledger.current_hold_count = apply_operation_to_hold(ledger.current_hold_count, operation)
+
+
 def compute_single_metrics(
     operations: list[Operation],
     hkd_cny_rate: float = 0.86,
 ) -> SingleStockMetrics:
     """一次遍历计算所有单股账本指标（原币展示账本 + 人民币资金账本）。"""
     today = datetime.date.today()
-
-    current_hold_count = 0.0
-    yesterday_hold_count = 0.0
-
-    hold_total_pay_native = 0.0
-    hold_total_count = 0.0
-
-    current_overall_native = 0.0
-    current_overall_cny = 0.0
-
-    today_input_native = 0.0
-    today_input_cny = 0.0
-    total_fee_cny = 0.0
-
-    holding_start_date = None
-    holding_duration = 0
-
+    ledger = _Ledger()
     for operation in operations:
-        op_type = operation.operationType
-
-        total_fee_cny += trade_fee_cny(operation)
-
+        ledger.total_fee_cny += trade_fee_cny(operation)
         is_today = operation.date == today
-
-        if op_type == OperationType.BUY:
-            previous_hold_count = current_hold_count
-            current_hold_count += operation.count
-
-            cost_native = buy_cost_native(operation)
-            cost_cny = buy_outflow_cny(operation)
-
-            hold_total_pay_native += cost_native
-            hold_total_count += operation.count
-
-            current_overall_native += cost_native
-            current_overall_cny += cost_cny
-
-            if is_today:
-                today_input_native += cost_native
-                today_input_cny += cost_cny
-
-            if previous_hold_count < 1 and current_hold_count >= 1:
-                holding_start_date = operation.date
-
-        elif op_type == OperationType.SELL:
-            previous_hold_count = current_hold_count
-            current_hold_count -= operation.count
-
-            proceeds_native = sell_proceeds_native(operation)
-            inflow_cny = sell_inflow_cny(operation)
-
-            current_overall_native -= proceeds_native
-            current_overall_cny -= inflow_cny
-
-            if is_today:
-                today_input_native -= proceeds_native
-                today_input_cny -= inflow_cny
-
-            if previous_hold_count >= 1 and current_hold_count < 1:
-                if holding_start_date:
-                    duration = (operation.date - holding_start_date).days
-                    holding_duration += duration
-                    holding_start_date = None
-
-            if current_hold_count == 0:
-                hold_total_pay_native = 0.0
-                hold_total_count = 0.0
-
-        elif op_type == OperationType.DIVIDEND:
-            multiplier = dividend_multiplier(operation)
-            hold_total_count += hold_total_count * multiplier
-            current_overall_native -= dividend_cash_native(
-                operation, current_hold_count, hkd_cny_rate
-            )
-            current_overall_cny -= dividend_cash_cny(operation, current_hold_count)
-            current_hold_count = apply_operation_to_hold(current_hold_count, operation)
-
+        match operation.operationType:
+            case OperationType.BUY:
+                _apply_buy(ledger, operation, is_today)
+            case OperationType.SELL:
+                _apply_sell(ledger, operation, is_today)
+            case OperationType.DIVIDEND:
+                _apply_dividend(ledger, operation, hkd_cny_rate)
         if not is_today:
-            yesterday_hold_count = current_hold_count
+            ledger.yesterday_hold_count = ledger.current_hold_count
 
-    if current_hold_count >= 1 and holding_start_date:
-        duration = (today - holding_start_date).days
-        holding_duration += duration
+    if ledger.current_hold_count >= 1 and ledger.holding_start_date:
+        ledger.holding_duration += (today - ledger.holding_start_date).days
 
     current_hold_cost = (
-        hold_total_pay_native / hold_total_count
-        if abs(hold_total_count) >= MIN_QTY
+        ledger.hold_total_pay_native / ledger.hold_total_count
+        if abs(ledger.hold_total_count) >= MIN_QTY
         else 0.0
     )
-
     return SingleStockMetrics(
-        current_hold_count=current_hold_count,
-        yesterday_hold_count=yesterday_hold_count,
+        current_hold_count=ledger.current_hold_count,
+        yesterday_hold_count=ledger.yesterday_hold_count,
         current_hold_cost=current_hold_cost,
-        current_overall_native=current_overall_native,
-        current_overall_cny=current_overall_cny,
-        today_input_native=today_input_native,
-        today_input_cny=today_input_cny,
-        total_fee_cny=total_fee_cny,
-        holding_duration=holding_duration,
+        current_overall_native=ledger.current_overall_native,
+        current_overall_cny=ledger.current_overall_cny,
+        today_input_native=ledger.today_input_native,
+        today_input_cny=ledger.today_input_cny,
+        total_fee_cny=ledger.total_fee_cny,
+        holding_duration=ledger.holding_duration,
     )

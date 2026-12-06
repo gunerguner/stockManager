@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { notification } from 'antd';
 import { getWatchlist, updateWatchHidden } from '@/services/api';
 import { hasApiData, isApiSuccess, isUnauthorized } from '@/utils/api';
+import { notifyError } from '@/runtime/feedback';
 
 export default () => {
   const [list, setList] = useState<API.WatchItem[]>([]);
@@ -24,10 +24,7 @@ export default () => {
       setInitialized(true);
       return true;
     } catch {
-      notification.error({
-        title: '加载失败',
-        description: '获取关注列表失败，请稍后重试',
-      });
+      notifyError('加载失败', '获取关注列表失败，请稍后重试');
       return false;
     } finally {
       setLoading(false);
@@ -38,10 +35,7 @@ export default () => {
     try {
       const res = await updateWatchHidden(code, hidden, { skipErrorHandler: true });
       if (!isApiSuccess(res)) {
-        notification.error({
-          title: '操作失败',
-          description: res.message || '更新隐藏状态失败，请稍后重试',
-        });
+        notifyError('操作失败', res.message || '更新隐藏状态失败，请稍后重试');
         return false;
       }
       setList((prev) =>
@@ -49,10 +43,7 @@ export default () => {
       );
       return true;
     } catch {
-      notification.error({
-        title: '操作失败',
-        description: '更新隐藏状态失败，请稍后重试',
-      });
+      notifyError('操作失败', '更新隐藏状态失败，请稍后重试');
       return false;
     }
   }, []);

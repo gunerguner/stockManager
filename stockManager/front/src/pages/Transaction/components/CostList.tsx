@@ -211,9 +211,10 @@ export const CostList: React.FC<CostListProps> = ({
 
   useEffect(() => {
     if (hasInitRef.current) return;
-    if (costList.length === 0) return;
+    const latest = costList[0];
+    if (!latest) return;
     hasInitRef.current = true;
-    setExpandedYears(new Set([costList.at(0)!.id]));
+    setExpandedYears(new Set([latest.id]));
   }, [costList]);
 
   const handleCountClick = (dataIndex: CountType, year: string, month?: string) => {

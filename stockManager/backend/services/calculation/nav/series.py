@@ -1,4 +1,5 @@
 """组合基金份额法日净值序列回放（纯计算，不含 incomeCash / 无 I/O）"""
+from dataclasses import dataclass, field
 from datetime import date
 from typing import NamedTuple
 
@@ -100,6 +101,29 @@ def _mark_to_market(
     return mv
 
 
+def _seed_marks(
+    sessions: list[date],
+    prices: DailyCloseByCode,
+    hkd_cny_rates: DailyFxSeries,
+) -> tuple[dict[str, float], float | None]:
+    """用区间起点之前（或起点当日）的收盘和汇率给回放热身。"""
+    last_closes: dict[str, float] = {}
+    last_fx: float | None = None
+    for code, series in prices.items():
+        if not series:
+            continue
+        if sessions and (before := [day for day in series if day < sessions[0]]):
+            last_closes[code] = series[max(before)]
+        elif sessions and sessions[0] in series:
+            last_closes[code] = series[sessions[0]]
+    if sessions and hkd_cny_rates:
+        if before_fx := [day for day, rate in hkd_cny_rates.items() if day < sessions[0] and rate > 0]:
+            last_fx = hkd_cny_rates[max(before_fx)]
+        elif (rate := hkd_cny_rates.get(sessions[0])) is not None and rate > 0:
+            last_fx = rate
+    return last_closes, last_fx
+
+
 def _compute_nav_series(
     *,
     sessions: list[date],
@@ -117,21 +141,8 @@ def _compute_nav_series(
     units = start_units
     cash = start_cash
     holdings: dict[str, float] = dict(start_holdings or {})
-    last_closes: dict[str, float] = {}
+    last_closes, last_fx = _seed_marks(sessions, prices, hkd_cny_rates)
     missing_logged: set[str] = set()
-    last_fx: float | None = None
-    for code, series in prices.items():
-        if not series:
-            continue
-        if sessions and (before := [d for d in series if d < sessions[0]]):
-            last_closes[code] = series[max(before)]
-        elif sessions and sessions[0] in series:
-            last_closes[code] = series[sessions[0]]
-    if sessions and hkd_cny_rates:
-        if before_fx := [d for d, rate in hkd_cny_rates.items() if d < sessions[0] and rate > 0]:
-            last_fx = hkd_cny_rates[max(before_fx)]
-        elif (rate := hkd_cny_rates.get(sessions[0])) is not None and rate > 0:
-            last_fx = rate
 
     rows: list[NavDayRow] = []
     for day in sessions:
@@ -164,38 +175,39 @@ def _compute_nav_series(
     return rows
 
 
-def compute_nav_rows(
-    *,
-    operation_list: OperationDict,
-    cash_flow_list: CashFlowList,
-    sessions: list[date],
-    prices: DailyCloseByCode,
-    hkd_cny_rates: DailyFxSeries | None = None,
-    event_cutoff: date | None = None,
-    start_nav: float = 1.0,
-    start_units: float = 0.0,
-    start_cash: float = 0.0,
-    start_holdings: dict[str, float] | None = None,
-) -> list[NavDayRow]:
-    """给定交易日与收盘价，回放净值序列（无 I/O）。"""
-    _all_ops, ops_by_date = group_operations(operation_list)
-    flows_by_date = group_cash_flows(cash_flow_list)
+@dataclass
+class NavReplayRequest:
+    operation_list: OperationDict
+    cash_flow_list: CashFlowList
+    sessions: list[date]
+    prices: DailyCloseByCode
+    hkd_cny_rates: DailyFxSeries = field(default_factory=dict)
+    event_cutoff: date | None = None
+    start_nav: float = 1.0
+    start_units: float = 0.0
+    start_cash: float = 0.0
+    start_holdings: dict[str, float] = field(default_factory=dict)
 
-    def _after(by_date: dict) -> dict:
-        return (
-            {d: v for d, v in by_date.items() if d > event_cutoff}
-            if event_cutoff is not None
-            else by_date
-        )
+
+def compute_nav_rows(request: NavReplayRequest) -> list[NavDayRow]:
+    """给定交易日与收盘价，回放净值序列（无 I/O）。"""
+    _all_ops, ops_by_date = group_operations(request.operation_list)
+    flows_by_date = group_cash_flows(request.cash_flow_list)
+    cutoff = request.event_cutoff
+
+    def _after[T](by_date: dict[date, T]) -> dict[date, T]:
+        if cutoff is None:
+            return by_date
+        return {day: value for day, value in by_date.items() if day > cutoff}
 
     return _compute_nav_series(
-        sessions=sessions,
-        operations_by_date=_align_events_to_sessions(_after(ops_by_date), sessions),
-        flows_by_date=_align_events_to_sessions(_after(flows_by_date), sessions),
-        prices=prices,
-        hkd_cny_rates=hkd_cny_rates or {},
-        start_nav=start_nav,
-        start_units=start_units,
-        start_cash=start_cash,
-        start_holdings=start_holdings,
+        sessions=request.sessions,
+        operations_by_date=_align_events_to_sessions(_after(ops_by_date), request.sessions),
+        flows_by_date=_align_events_to_sessions(_after(flows_by_date), request.sessions),
+        prices=request.prices,
+        hkd_cny_rates=request.hkd_cny_rates,
+        start_nav=request.start_nav,
+        start_units=request.start_units,
+        start_cash=request.start_cash,
+        start_holdings=request.start_holdings,
     )

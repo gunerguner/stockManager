@@ -1,5 +1,6 @@
 """组合净值用例：刷新回放写库与展示指标组装"""
-from datetime import date, datetime, timedelta, timezone
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 
 from django.contrib.auth.models import User
 from django.db import transaction
@@ -7,14 +8,16 @@ from django.db import transaction
 from backend.common import logger
 from backend.common.domain.calendar import TradingCalendar
 from backend.common.domain.market import is_hk_code
-from backend.common.types import NavAnalysisResult
+from backend.common.types import CashFlowList, NavAnalysisResult, OperationDict
 from backend.common.utils import sum_origin_cash
-from backend.models import PortfolioNavDaily
+from backend.models import Operation, PortfolioNavDaily
 from backend.services.cache import CacheRepository
 from backend.services.calculation.nav import (
     assemble_nav_analysis,
     benchmark_windows,
     clip_windows_to_range,
+    NavDayRow,
+    NavReplayRequest,
     compute_nav_rows,
     group_operations,
     holding_windows,
@@ -50,6 +53,18 @@ def _recent_span_name(span: str | None) -> str:
     return chosen
 
 
+@dataclass
+class _ReplayPlan:
+    mode: str
+    span_name: str | None
+    range_start: date
+    event_cutoff: date | None
+    start_nav: float
+    start_units: float
+    start_cash: float
+    start_holdings: dict[str, float]
+
+
 class NavAnalysis:
     """净值分析：日净值刷新 + 展示序列/区间指标。"""
 
@@ -76,7 +91,7 @@ class NavAnalysis:
             [(row[0], row[1]) for row in rows],
             income_cash,
             sum_origin_cash(cash_flow_list),
-            updated_at=datetime.now(timezone.utc).isoformat(),
+            updated_at=datetime.now(UTC).isoformat(),
             benchmark_closes=closes,
             assets=[row[2] for row in rows],
             flows_by_session=cash_flows_on_sessions(cash_flow_list, sessions),
@@ -114,34 +129,23 @@ class NavAnalysis:
         return rows.order_by('-date').first()
 
     @classmethod
-    def refresh(
+    def _replay_plan(
         cls,
         user: User,
-        *,
-        mode: str = 'incremental',
-        span: str | None = None,
-    ) -> int:
-        """拉取交易/出入金并刷新日净值写库。返回写入行数。
-
-        mode: incremental | recent | full。
-        recent 用 span（week | month | quarter）决定回看自然日，只覆盖种子日之后的尾部。
-        """
-        if mode not in ('incremental', 'recent', 'full'):
-            raise ValueError('mode 须为 incremental、recent 或 full')
-        span_name = _recent_span_name(span) if mode == 'recent' else None
-
-        operation_list = CacheRepository.get_user_operations(user)
-        _income_cash, cash_flow_list = CacheRepository.get_user_cash_info(user)
-
-        end = TradingCalendar.latest_closed_session()
-        all_ops, _ops_by_date = group_operations(operation_list)
-
+        mode: str,
+        span_name: str | None,
+        end: date,
+        operation_list: OperationDict,
+        cash_flow_list: CashFlowList,
+        all_ops: list[Operation],
+    ) -> _ReplayPlan | None:
+        """None 表示无需回放（已是最新，或没有交易/出入金并已清空）。"""
         start_nav = 1.0
         start_units = 0.0
         start_cash = 0.0
         start_holdings: dict[str, float] = {}
-        range_start = None
-        event_cutoff = None
+        range_start: date | None = None
+        event_cutoff: date | None = None
 
         if mode in ('incremental', 'recent'):
             if (seed := cls._seed_row(user, mode, end, span_name)) is not None:
@@ -149,7 +153,7 @@ class NavAnalysis:
                 if nxt is None or nxt > end:
                     logger.info(f"[nav] 用户 {user.pk} 净值已是最新 {seed.date}")
                     cls._sync_benchmarks(user, end)
-                    return 0
+                    return None
                 range_start = nxt
                 start_nav = seed.nav
                 start_units = seed.units
@@ -164,7 +168,7 @@ class NavAnalysis:
             if (origin := resolve_start_date(all_ops, cash_flow_list)) is None:
                 PortfolioNavDaily.objects.filter(user=user).delete()
                 logger.info(f"[nav] 用户 {user.pk} 无交易/出入金，已清空净值")
-                return 0
+                return None
             range_start = origin
             event_cutoff = None
             start_nav = 1.0
@@ -172,35 +176,10 @@ class NavAnalysis:
             start_cash = 0.0
             start_holdings = {}
 
-        if not (sessions := TradingCalendar.sessions_between(range_start, end)):
-            logger.info(f"[nav] 用户 {user.pk} 无待计算交易日")
-            cls._sync_benchmarks(user, end)
-            return 0
-
-        windows = holding_windows(operation_list, end)
-        price_windows = clip_windows_to_range(
-            windows,
-            range_start,
-            end,
-            seed_date=event_cutoff,
-        )
-        prices = (
-            ensure_daily_prices_for_windows(price_windows)
-            if price_windows
-            else {}
-        )
-        hkd_cny_rates = (
-            ensure_hkd_cny_rates(event_cutoff or range_start, end)
-            if _needs_hk_fx(start_holdings, price_windows)
-            else {}
-        )
-
-        rows = compute_nav_rows(
-            operation_list=operation_list,
-            cash_flow_list=cash_flow_list,
-            sessions=sessions,
-            prices=prices,
-            hkd_cny_rates=hkd_cny_rates,
+        return _ReplayPlan(
+            mode=mode,
+            span_name=span_name,
+            range_start=range_start,
             event_cutoff=event_cutoff,
             start_nav=start_nav,
             start_units=start_units,
@@ -208,6 +187,8 @@ class NavAnalysis:
             start_holdings=start_holdings,
         )
 
+    @classmethod
+    def _save_rows(cls, user: User, mode: str, rows: list[NavDayRow]) -> None:
         objs = [
             PortfolioNavDaily(
                 user=user,
@@ -229,10 +210,82 @@ class NavAnalysis:
                 update_fields=['nav', 'units', 'asset', 'cash'],
             )
 
+    @classmethod
+    def _replay_rows(
+        cls,
+        user: User,
+        operation_list: OperationDict,
+        cash_flow_list: CashFlowList,
+        sessions: list[date],
+        end: date,
+        plan: _ReplayPlan,
+    ) -> tuple[list[NavDayRow], int]:
+        windows = holding_windows(operation_list, end)
+        price_windows = clip_windows_to_range(
+            windows,
+            plan.range_start,
+            end,
+            seed_date=plan.event_cutoff,
+        )
+        prices = ensure_daily_prices_for_windows(price_windows) if price_windows else {}
+        hkd_cny_rates = (
+            ensure_hkd_cny_rates(plan.event_cutoff or plan.range_start, end)
+            if _needs_hk_fx(plan.start_holdings, price_windows)
+            else {}
+        )
+        rows = compute_nav_rows(NavReplayRequest(
+            operation_list=operation_list,
+            cash_flow_list=cash_flow_list,
+            sessions=sessions,
+            prices=prices,
+            hkd_cny_rates=hkd_cny_rates,
+            event_cutoff=plan.event_cutoff,
+            start_nav=plan.start_nav,
+            start_units=plan.start_units,
+            start_cash=plan.start_cash,
+            start_holdings=plan.start_holdings,
+        ))
+        cls._save_rows(user, plan.mode, rows)
+        return rows, len(price_windows)
+
+    @classmethod
+    def refresh(
+        cls,
+        user: User,
+        *,
+        mode: str = 'incremental',
+        span: str | None = None,
+    ) -> int:
+        """拉取交易/出入金并刷新日净值写库。返回写入行数。
+
+        mode: incremental | recent | full。
+        recent 用 span（week | month | quarter）决定回看自然日，只覆盖种子日之后的尾部。
+        """
+        if mode not in ('incremental', 'recent', 'full'):
+            raise ValueError('mode 须为 incremental、recent 或 full')
+        span_name = _recent_span_name(span) if mode == 'recent' else None
+
+        operation_list = CacheRepository.get_user_operations(user)
+        _income_cash, cash_flow_list = CacheRepository.get_user_cash_info(user)
+        end = TradingCalendar.latest_closed_session()
+        all_ops, _ops_by_date = group_operations(operation_list)
+        plan = cls._replay_plan(
+            user, mode, span_name, end, operation_list, cash_flow_list, all_ops,
+        )
+        if plan is None:
+            return 0
+        if not (sessions := TradingCalendar.sessions_between(plan.range_start, end)):
+            logger.info(f"[nav] 用户 {user.pk} 无待计算交易日")
+            cls._sync_benchmarks(user, end)
+            return 0
+
+        rows, priced = cls._replay_rows(
+            user, operation_list, cash_flow_list, sessions, end, plan,
+        )
         cls._sync_benchmarks(user, end)
-        label = f"{mode}:{span_name}" if span_name else mode
+        label = f"{plan.mode}:{plan.span_name}" if plan.span_name else plan.mode
         logger.info(
             f"[nav] 用户 {user.pk} {label} 刷新完成: {len(rows)} 天 "
-            f"({sessions[0]} ~ {sessions[-1]}), 取价股票 {len(price_windows)}"
+            f"({sessions[0]} ~ {sessions[-1]}), 取价股票 {priced}"
         )
         return len(rows)
