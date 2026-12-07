@@ -182,30 +182,31 @@ class NavMetricsData(TypedDict):
     sharpeRatio: float
     maxDrawdown: float
     calmarRatio: float
+    winRate: float
+    winDays: int
+    tradingDays: int
     maxNav: NavMaxNavMarker | None
     drawdown: NavDrawdownPeriod | None
 
 
-class NavMetricsByRange(TypedDict):
-    all: NavMetricsData
-    ytd: NavMetricsData
-    oneYear: NavMetricsData
-
-
 class NavYearPnl(TypedDict):
-    """自然年盈亏（净值法）。partial 表示该年尚未结束。"""
+    """自然年盈亏（净值法）。partial 表示该年尚未结束。
+
+    metrics 与图表同一窗口：上一年最后收盘到该年最后交易日，首年从序列第一天起。
+    """
     year: int
     profit: float
     returnRatio: float
     partial: bool
     startNav: float
     endNav: float
+    metrics: NavMetricsData
 
 
 class NavAnalysisResult(TypedDict):
     """净值分析 API / Redis 缓存结构"""
     points: list[NavPointData]
-    metrics: NavMetricsByRange
+    metrics: NavMetricsData
     benchmarks: list[NavBenchmarkMeta]
     yearly: list[NavYearPnl]
     incomeCash: float

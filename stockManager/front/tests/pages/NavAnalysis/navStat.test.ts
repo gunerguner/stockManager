@@ -1,7 +1,9 @@
 import {
   downsampleNavPoints,
   excessReturnVs,
+  filterNavPoints,
   rebaseNavPoints,
+  sliceNavPointsByYear,
   yearBoundaryDates,
 } from '@/pages/NavAnalysis/components/navStat';
 
@@ -78,15 +80,48 @@ test('excessReturnVs uses the same window anchor as the index', () => {
     point('2024-01-02', 1, closes(100)),
     point('2024-06-03', 1.2, closes(110)),
   ];
-  expect(excessReturnVs(points, 'all', 'hs300')).toBeCloseTo(1.2 / 1.1 - 1);
-  expect(excessReturnVs([point('2024-01-02', 1, closes(null))], 'all', 'hs300')).toBeNull();
+  expect(excessReturnVs(points, null, 'hs300')).toBeCloseTo(1.2 / 1.1 - 1);
+  expect(excessReturnVs([point('2024-01-02', 1, closes(null))], null, 'hs300')).toBeNull();
   expect(
     excessReturnVs(
       [point('2024-01-02', 1, closes(null)), point('2024-01-03', 1.1, closes(100))],
-      'all',
+      null,
       'hs300',
     ),
   ).toBeNull();
+});
+
+test('sliceNavPointsByYear keeps previous close and drops the next year', () => {
+  const points = [
+    point('2014-12-31'),
+    point('2015-01-05'),
+    point('2015-12-31'),
+    point('2016-01-04'),
+  ];
+  expect(sliceNavPointsByYear(points, 2015).map((item) => item.date)).toEqual([
+    '2014-12-31',
+    '2015-01-05',
+    '2015-12-31',
+  ]);
+  expect(sliceNavPointsByYear(points, null)).toBe(points);
+  expect(sliceNavPointsByYear(points, 2017)).toEqual([]);
+});
+
+test('filterNavPoints downsamples only the full series', () => {
+  const points = [
+    point('2024-01-01'),
+    point('2024-01-02'),
+    point('2024-01-03'),
+    point('2024-01-04'),
+    point('2024-01-05'),
+    point('2024-01-08'),
+    point('2024-01-09'),
+    point('2024-01-10'),
+  ];
+  const full = filterNavPoints(points, null);
+  expect(full.length).toBeLessThan(points.length);
+  expect(full.at(-1)?.date).toBe('2024-01-10');
+  expect(filterNavPoints(points, 2024)).toEqual(points);
 });
 
 test('yearBoundaryDates uses previous close and that year last close', () => {

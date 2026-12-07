@@ -11,7 +11,6 @@ from backend.services.calculation.nav.events import (
 from backend.services.calculation.nav.metrics import (
     assemble_nav_analysis,
     compute_metrics,
-    compute_metrics_by_range,
 )
 from backend.services.calculation.nav.series import NavDayRow, NavReplayRequest, compute_nav_rows
 from backend.services.calculation.nav.windows import (
@@ -29,7 +28,6 @@ __all__ = [
     'benchmark_windows',
     'clip_windows_to_range',
     'compute_metrics',
-    'compute_metrics_by_range',
     'compute_nav_rows',
     'group_operations',
     'holding_windows',

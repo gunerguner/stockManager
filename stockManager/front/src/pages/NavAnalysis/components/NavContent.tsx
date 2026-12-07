@@ -13,11 +13,11 @@ import {
   navHasBenchmarkClose,
   navKeepDates,
   yearBoundaryDates,
-  type NavRangeKey,
 } from './navStat';
 import './index.less';
 
 const EMPTY_BENCHMARKS: API.NavBenchmarkMeta[] = [];
+const EMPTY_YEARS: API.NavYearPnl[] = [];
 
 function formatSignedPct(value: number): string {
   return `${value > 0 ? '+' : ''}${(value * 100).toFixed(2)}%`;
@@ -25,14 +25,12 @@ function formatSignedPct(value: number): string {
 
 type NavContentProps = {
   data: API.NavAnalysisData | null;
-  range: NavRangeKey;
   loading?: boolean;
   refreshing?: boolean;
 };
 
 export const NavContent: React.FC<NavContentProps> = ({
   data,
-  range,
   loading = false,
   refreshing = false,
 }) => {
@@ -41,6 +39,7 @@ export const NavContent: React.FC<NavContentProps> = ({
   const { colorFromValue } = useProfitLossColors();
   const [showDrawdown, setShowDrawdown] = useState(false);
   const [hoveredYear, setHoveredYear] = useState<number | null>(null);
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [hiddenKeys, setHiddenKeys] = useState<API.NavBenchmarkKey[]>([]);
   const toggleBenchmark = useCallback((key: API.NavBenchmarkKey) => {
     setHiddenKeys((prev) =>
@@ -48,37 +47,42 @@ export const NavContent: React.FC<NavContentProps> = ({
     );
   }, []);
 
-  const metrics = data?.metrics?.[range] ?? emptyNavMetrics();
+  const yearly = data?.yearly ?? EMPTY_YEARS;
+  const selected = yearly.find((item) => item.year === selectedYear);
+  const activeYear = selected?.year ?? null;
+  const metrics = selected?.metrics ?? data?.metrics ?? emptyNavMetrics();
   const yearBounds = useMemo(
     () =>
-      (data?.yearly ?? []).flatMap((item) => {
+      yearly.flatMap((item) => {
         const boundary = yearBoundaryDates(data?.points ?? [], item.year);
         return boundary ? [{ year: item.year, ...boundary }] : [];
       }),
-    [data?.points, data?.yearly],
+    [data?.points, yearly],
   );
   const yearSpan = useMemo(
     () =>
-      range === 'all' && hoveredYear != null
+      activeYear == null && hoveredYear != null
         ? (yearBounds.find((item) => item.year === hoveredYear) ?? null)
         : null,
-    [hoveredYear, range, yearBounds],
+    [activeYear, hoveredYear, yearBounds],
   );
   const keepDates = useMemo(() => {
-    const dates = navKeepDates(metrics);
-    if (range !== 'all') return dates;
-    return [...dates, ...yearBounds.flatMap((item) => [item.start, item.end])];
-  }, [metrics, range, yearBounds]);
+    if (activeYear != null) return [];
+    return [
+      ...navKeepDates(metrics),
+      ...yearBounds.flatMap((item) => [item.start, item.end]),
+    ];
+  }, [activeYear, metrics, yearBounds]);
 
   const filteredPoints = useMemo(
-    () => filterNavPoints(data?.points ?? [], range, keepDates),
-    [data?.points, range, keepDates],
+    () => filterNavPoints(data?.points ?? [], activeYear, keepDates),
+    [activeYear, data?.points, keepDates],
   );
-  const latestNav = data?.points?.at(-1)?.navDisplay ?? null;
+  const latestNav = filteredPoints.at(-1)?.navDisplay ?? null;
   const benchmarks = data?.benchmarks ?? EMPTY_BENCHMARKS;
   const excessByKey = useMemo(
-    () => excessByBenchmark(data?.points ?? [], range),
-    [data?.points, range],
+    () => excessByBenchmark(data?.points ?? [], activeYear),
+    [activeYear, data?.points],
   );
   const benchmarkSynced = navHasBenchmarkClose(data?.points ?? []);
 
@@ -147,8 +151,15 @@ export const NavContent: React.FC<NavContentProps> = ({
               showDrawdown={showDrawdown}
               yearSpan={yearSpan}
             />
-            {range === 'all' && (data?.yearly?.length ?? 0) > 0 ? (
-              <NavYearTiles years={data?.yearly ?? []} onYearHover={setHoveredYear} />
+            {yearly.length > 0 ? (
+              <NavYearTiles
+                years={yearly}
+                selectedYear={activeYear}
+                onYearHover={setHoveredYear}
+                onYearSelect={(year) =>
+                  setSelectedYear((current) => (current === year ? null : year))
+                }
+              />
             ) : null}
             {benchmarks.length > 0 ? (
               <Typography.Text type="secondary" className="nav-chart__note">

@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { App, Radio, Space, Typography, theme } from 'antd';
 import { ProCard } from '@ant-design/pro-components';
 import { useModel } from '@umijs/max';
 import type { NavRefreshSpan } from '@/services/api';
 import { NavContent } from './components/NavContent';
 import { NavToolbar } from './components/NavToolbar';
-import type { NavRangeKey } from './components/navStat';
 import '@/components/Common/index.less';
 
 const RANGE_REFRESH_OPTIONS: { value: NavRefreshSpan; label: string }[] = [
@@ -30,7 +29,6 @@ const RangeRefreshFields: React.FC<{
 );
 
 const NavAnalysisPage: React.FC = () => {
-  const [range, setRange] = useState<NavRangeKey>('all');
   const { modal } = App.useApp();
   const {
     data,
@@ -57,10 +55,8 @@ const NavAnalysisPage: React.FC = () => {
         }}
       >
         <NavToolbar
-          range={range}
           lastDate={data?.lastDate}
           refreshing={refreshing}
-          onRangeChange={setRange}
           onIncrementalRefresh={() => void refreshNavData('incremental')}
           onRangeRefresh={() => {
             let span: NavRefreshSpan = 'month';
@@ -87,12 +83,7 @@ const NavAnalysisPage: React.FC = () => {
             });
           }}
         />
-        <NavContent
-          data={data}
-          range={range}
-          loading={loading}
-          refreshing={refreshing}
-        />
+        <NavContent data={data} loading={loading} refreshing={refreshing} />
       </ProCard>
     </div>
   );

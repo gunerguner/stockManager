@@ -4,7 +4,9 @@ import { useProfitLossColors } from '@/hooks/useProfitLossColors';
 
 type NavYearTilesProps = {
   years: API.NavYearPnl[];
+  selectedYear?: number | null;
   onYearHover?: (year: number | null) => void;
+  onYearSelect?: (year: number) => void;
 };
 
 function formatSignedAmount(value: number): string {
@@ -28,18 +30,24 @@ function tileTone(year: API.NavYearPnl): 'up' | 'down' | 'flat' {
   return 'flat';
 }
 
-export const NavYearTiles: React.FC<NavYearTilesProps> = ({ years, onYearHover }) => {
+export const NavYearTiles: React.FC<NavYearTilesProps> = ({
+  years,
+  selectedYear = null,
+  onYearHover,
+  onYearSelect,
+}) => {
   const { colorFromValue } = useProfitLossColors();
 
   return (
     <div
       className="nav-year-tiles"
-      role="list"
+      role="group"
       aria-label="年度盈亏"
       onMouseLeave={() => onYearHover?.(null)}
     >
       {years.map((year) => {
         const tone = tileTone(year);
+        const selected = year.year === selectedYear;
         return (
           <Tooltip
             key={year.year}
@@ -51,9 +59,11 @@ export const NavYearTiles: React.FC<NavYearTilesProps> = ({ years, onYearHover }
               </span>
             }
           >
-            <div
-              className={`nav-year-tile nav-year-tile--${tone}`}
-              role="listitem"
+            <button
+              type="button"
+              className={`nav-year-tile nav-year-tile--${tone}${selected ? ' nav-year-tile--selected' : ''}`}
+              aria-pressed={selected}
+              onClick={() => onYearSelect?.(year.year)}
               onMouseEnter={() => onYearHover?.(year.year)}
             >
               <div className="nav-year-tile__year">
@@ -72,7 +82,7 @@ export const NavYearTiles: React.FC<NavYearTilesProps> = ({ years, onYearHover }
               >
                 {formatSignedRatio(year.returnRatio)}
               </div>
-            </div>
+            </button>
           </Tooltip>
         );
       })}

@@ -1,15 +1,5 @@
-import dayjs from 'dayjs';
-
-export type NavRangeKey = 'all' | 'ytd' | 'oneYear';
-
 /** 「全部」区间图表采样步长（交易日点数，非整日历天） */
 const ALL_RANGE_CHART_STEP = 5;
-
-export const NAV_RANGE_OPTIONS: { key: NavRangeKey; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'ytd', label: '本年度' },
-  { key: 'oneYear', label: '近一年' },
-];
 
 function insertKeepDates(
   points: API.NavPoint[],
@@ -47,30 +37,41 @@ export function downsampleNavPoints(
   return insertKeepDates(points, sampled, keepDates);
 }
 
-/** 仅按区间切日期，不降采样。以上一周期最后交易日收盘为起点，计入窗口首日涨跌。 */
-export function sliceNavPointsByRange(
+/** 该自然年在序列上的下标。起点为上一年最后收盘，首年用序列第一天。 */
+function yearSpanIndices(
   points: API.NavPoint[],
-  range: NavRangeKey,
+  year: number,
+): { start: number; end: number } | null {
+  const first = points.findIndex((point) => Number(point.date.slice(0, 4)) === year);
+  if (first < 0) return null;
+  let last = first;
+  while (
+    last + 1 < points.length &&
+    Number(points[last + 1].date.slice(0, 4)) === year
+  ) {
+    last += 1;
+  }
+  return { start: first > 0 ? first - 1 : first, end: last };
+}
+
+/** 按自然年切日期，不降采样。year 为空时返回全量。 */
+export function sliceNavPointsByYear(
+  points: API.NavPoint[],
+  year: number | null,
 ): API.NavPoint[] {
-  if (!points.length || range === 'all') return points;
-  const today = dayjs();
-  const windowStart =
-    range === 'ytd' ? today.startOf('year') : today.subtract(1, 'year');
-  const split = points.findIndex(
-    (p) => !dayjs(p.date).isBefore(windowStart, 'day'),
-  );
-  if (split === -1) return points.slice(-1);
-  if (split === 0) return points;
-  return points.slice(split - 1);
+  if (!points.length || year == null) return points;
+  const span = yearSpanIndices(points, year);
+  if (!span) return [];
+  return points.slice(span.start, span.end + 1);
 }
 
 /** 相对某指数的累计超额：(组合区间涨跌+1) / (指数区间涨跌+1) - 1。锚点当天没有指数收盘时返回 null。 */
 export function excessReturnVs(
   points: API.NavPoint[],
-  range: NavRangeKey,
+  year: number | null,
   key: API.NavBenchmarkKey,
 ): number | null {
-  const sliced = sliceNavPointsByRange(points, range);
+  const sliced = sliceNavPointsByYear(points, year);
   if (sliced.length < 2) return null;
   const start = sliced[0];
   const end = sliced.at(-1);
@@ -90,18 +91,15 @@ export function excessReturnVs(
   return navEnd / navStart / (idxEnd / idxStart) - 1;
 }
 
-/** 按快筛切片展示点（不重算摊入；指标直接取后端 metrics[range]） */
+/** 全部区间降采样；选中自然年时按年界截取、不降采样。指标由后端按同一窗口算好。 */
 export function filterNavPoints(
   points: API.NavPoint[],
-  range: NavRangeKey,
+  year: number | null,
   keepDates: string[] = [],
 ): API.NavPoint[] {
-  const sliced = sliceNavPointsByRange(points, range);
-  if (!sliced.length) return sliced;
-  if (range === 'all') {
-    return downsampleNavPoints(sliced, ALL_RANGE_CHART_STEP, keepDates);
-  }
-  return sliced;
+  const sliced = sliceNavPointsByYear(points, year);
+  if (!sliced.length || year != null) return sliced;
+  return downsampleNavPoints(sliced, ALL_RANGE_CHART_STEP, keepDates);
 }
 
 export function emptyNavMetrics(): API.NavMetrics {
@@ -111,6 +109,9 @@ export function emptyNavMetrics(): API.NavMetrics {
     sharpeRatio: 0,
     maxDrawdown: 0,
     calmarRatio: 0,
+    winRate: 0,
+    winDays: 0,
+    tradingDays: 0,
     maxNav: null,
     drawdown: null,
   };
@@ -130,10 +131,10 @@ function isBenchmarkKey(key: string): key is API.NavBenchmarkKey {
 
 export function excessByBenchmark(
   points: API.NavPoint[],
-  range: NavRangeKey,
+  year: number | null,
 ): Record<API.NavBenchmarkKey, number | null> {
   return Object.fromEntries(
-    BENCHMARK_KEYS.map((key) => [key, excessReturnVs(points, range, key)]),
+    BENCHMARK_KEYS.map((key) => [key, excessReturnVs(points, year, key)]),
   ) as Record<API.NavBenchmarkKey, number | null>;
 }
 
@@ -221,19 +222,9 @@ export function yearBoundaryDates(
   points: API.NavPoint[],
   year: number,
 ): YearBoundary | null {
-  const first = points.findIndex((point) => Number(point.date.slice(0, 4)) === year);
-  if (first < 0) return null;
-  let last = first;
-  while (
-    last + 1 < points.length &&
-    Number(points[last + 1].date.slice(0, 4)) === year
-  ) {
-    last += 1;
-  }
-  return {
-    start: first > 0 ? points[first - 1].date : points[first].date,
-    end: points[last].date,
-  };
+  const span = yearSpanIndices(points, year);
+  if (!span) return null;
+  return { start: points[span.start].date, end: points[span.end].date };
 }
 
 export function navKeepDates(metrics: API.NavMetrics): string[] {

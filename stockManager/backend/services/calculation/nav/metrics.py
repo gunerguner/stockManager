@@ -1,6 +1,6 @@
 """净值展示摊入与区间指标（纯函数）"""
 import math
-from datetime import date, timedelta
+from datetime import date
 
 from backend.common.thresholds import EPS
 from backend.common.types import (
@@ -8,7 +8,6 @@ from backend.common.types import (
     NavAnalysisResult,
     NavDrawdownPeriod,
     NavMaxNavMarker,
-    NavMetricsByRange,
     NavMetricsData,
     NavPointData,
     NavYearPnl,
@@ -58,6 +57,9 @@ def _empty_metrics() -> NavMetricsData:
         'sharpeRatio': 0.0,
         'maxDrawdown': 0.0,
         'calmarRatio': 0.0,
+        'winRate': 0.0,
+        'winDays': 0,
+        'tradingDays': 0,
         'maxNav': None,
         'drawdown': None,
     }
@@ -97,6 +99,15 @@ def _build_drawdown_period(
     }
 
 
+def _win_stats(returns: list[float]) -> tuple[float, int, int]:
+    """日净值高于前一交易日计为盈利。分母是可比较的交易日，不含序列起点。"""
+    trading_days = len(returns)
+    if trading_days == 0:
+        return 0.0, 0, 0
+    win_days = sum(item > EPS for item in returns)
+    return win_days / trading_days, win_days, trading_days
+
+
 def _sharpe_ratio(returns: list[float]) -> float:
     if len(returns) < 2:
         return 0.0
@@ -129,7 +140,7 @@ def _max_drawdown(navs: list[float]) -> tuple[float, int, int]:
 
 
 def compute_metrics(points: list[NavPointData]) -> NavMetricsData:
-    """基于展示净值序列计算年化 / 夏普 / 最大回撤 / 卡玛（rf=0）及图表锚点。"""
+    """基于展示净值序列计算年化 / 夏普 / 最大回撤 / 卡玛 / 胜率（rf=0）及图表锚点。"""
     empty = _empty_metrics()
     if not points:
         return empty
@@ -148,6 +159,8 @@ def compute_metrics(points: list[NavPointData]) -> NavMetricsData:
 
     total_return = end / start - 1.0
     annualized_return = (end / start) ** (_TRADING_DAYS_PER_YEAR / days) - 1.0
+    returns = _daily_returns(navs)
+    win_rate, win_days, trading_days = _win_stats(returns)
     max_drawdown, peak_idx, trough_idx = _max_drawdown(navs)
     if abs(max_drawdown) > EPS:
         calmar_ratio = annualized_return / abs(max_drawdown)
@@ -161,9 +174,12 @@ def compute_metrics(points: list[NavPointData]) -> NavMetricsData:
     return {
         'totalReturn': total_return,
         'annualizedReturn': annualized_return,
-        'sharpeRatio': _sharpe_ratio(_daily_returns(navs)),
+        'sharpeRatio': _sharpe_ratio(returns),
         'maxDrawdown': max_drawdown,
         'calmarRatio': calmar_ratio,
+        'winRate': win_rate,
+        'winDays': win_days,
+        'tradingDays': trading_days,
         'maxNav': max_nav,
         'drawdown': drawdown,
     }
@@ -171,42 +187,6 @@ def compute_metrics(points: list[NavPointData]) -> NavMetricsData:
 
 def _point_date(point: NavPointData) -> date:
     return date.fromisoformat(point['date'])
-
-
-def _slice_with_prev_close(
-    points: list[NavPointData],
-    window_start: date,
-) -> list[NavPointData]:
-    """以上一周期最后交易日收盘为起点，计入窗口首日涨跌。"""
-    split = next(
-        (i for i, p in enumerate(points) if _point_date(p) >= window_start),
-        len(points),
-    )
-    if split == 0:
-        return points
-    return points[split - 1 :]
-
-
-def _slice_by_range(points: list[NavPointData], range_key: str) -> list[NavPointData]:
-    if not points or range_key == 'all':
-        return points
-    today = date.today()
-    if range_key == 'ytd':
-        window_start = date(today.year, 1, 1)
-    elif range_key == 'oneYear':
-        window_start = today - timedelta(days=365)
-    else:
-        return points
-    return _slice_with_prev_close(points, window_start)
-
-
-def compute_metrics_by_range(points: list[NavPointData]) -> NavMetricsByRange:
-    """按 all / ytd / oneYear 切片计算指标。"""
-    return {
-        'all': compute_metrics(points),
-        'ytd': compute_metrics(_slice_by_range(points, 'ytd')),
-        'oneYear': compute_metrics(_slice_by_range(points, 'oneYear')),
-    }
 
 
 def compute_yearly_pnl(
@@ -222,6 +202,7 @@ def compute_yearly_pnl(
     起点为上一年最后交易日收盘；首年没有上一年时净值为 1、资产为 0。
     金额 = 期末资产 − 期初资产 − 期间净出入金 + 按交易日分摊的逆回购。
     比例 = 期末 navDisplay / 期初 navDisplay − 1。
+    metrics 用图表窗口：上一年最后收盘到该年最后交易日；首年从序列第一天起。
     """
     if not points:
         return []
@@ -248,6 +229,7 @@ def compute_yearly_pnl(
         )
         end_nav = points[end]['navDisplay']
         return_ratio = end_nav / anchor_nav - 1.0 if anchor_nav > EPS else 0.0
+        slice_start = index - 1 if index > 0 else index
         yearly.append({
             'year': year,
             'profit': assets[end] - anchor_asset - net_flow + daily_income * (end - index + 1),
@@ -255,6 +237,7 @@ def compute_yearly_pnl(
             'partial': year == as_of.year,
             'startNav': anchor_nav,
             'endNav': end_nav,
+            'metrics': compute_metrics(points[slice_start : end + 1]),
         })
         anchor_asset = assets[end]
         anchor_nav = end_nav
@@ -283,7 +266,7 @@ def assemble_nav_analysis(
         point['benchmarks'] = closes
     return {
         'points': points,
-        'metrics': compute_metrics_by_range(points),
+        'metrics': compute_metrics(points),
         'benchmarks': benchmark_metas(),
         'yearly': compute_yearly_pnl(
             points,

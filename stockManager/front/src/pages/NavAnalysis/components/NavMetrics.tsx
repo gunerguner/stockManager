@@ -1,5 +1,5 @@
 import React from 'react';
-import { Col, Row, Statistic, Tooltip } from 'antd';
+import { Statistic, Tooltip } from 'antd';
 import { getHeaderStatisticStyles } from '@/components/Common/statisticStyles';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useProfitLossColors } from '@/hooks/useProfitLossColors';
@@ -51,7 +51,7 @@ export const NavMetricsPanel: React.FC<NavMetricsProps> = ({
       precision: 2,
       suffix: '%',
       color: colorFromValue(metrics.totalReturn),
-      hint: '总收益为区间累计涨跌。本年度、近一年以上一周期最后交易日收盘为起点，以计入区间首日涨跌。',
+      hint: '总收益为区间累计涨跌。自然年以上一周期最后交易日收盘为起点，以计入区间首日涨跌。',
     },
     {
       title: '年化收益',
@@ -82,11 +82,26 @@ export const NavMetricsPanel: React.FC<NavMetricsProps> = ({
       precision: 2,
       color: colorFromValue(metrics.calmarRatio),
     },
+    {
+      title: '胜率',
+      value: metrics.winRate * 100,
+      precision: 2,
+      suffix: '%',
+      color:
+        metrics.tradingDays > 0
+          ? colorFromValue(metrics.winRate - 0.5)
+          : undefined,
+      hint: `盈利交易日 / 交易日：${metrics.winDays} / ${metrics.tradingDays}`,
+    },
   ];
+
+  const gridStyle: React.CSSProperties & Record<'--nav-metric-count', number> = {
+    '--nav-metric-count': items.length,
+  };
 
   return (
     <div className="nav-metrics">
-      <Row gutter={[16, 12]}>
+      <div className="nav-metrics__grid" style={gridStyle}>
         {items.map((item) => {
           const isDrawdown = item.title === '最大回撤';
           const active = isDrawdown && showDrawdown;
@@ -138,23 +153,24 @@ export const NavMetricsPanel: React.FC<NavMetricsProps> = ({
               />
             </div>
           );
+          const cell = item.hint ? (
+            <Tooltip
+              title={item.hint}
+              placement="bottom"
+              styles={{ root: { maxWidth: 360 } }}
+            >
+              {card}
+            </Tooltip>
+          ) : (
+            card
+          );
           return (
-            <Col key={item.title} xs={12} sm={8} md={4}>
-              {item.hint ? (
-                <Tooltip
-                  title={item.hint}
-                  placement="bottom"
-                  styles={{ root: { maxWidth: 360 } }}
-                >
-                  {card}
-                </Tooltip>
-              ) : (
-                card
-              )}
-            </Col>
+            <div key={item.title} className="nav-metrics__cell">
+              {cell}
+            </div>
           );
         })}
-      </Row>
+      </div>
     </div>
   );
 };

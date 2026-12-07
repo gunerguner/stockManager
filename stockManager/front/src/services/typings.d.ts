@@ -188,14 +188,11 @@ declare namespace API {
     sharpeRatio: number;
     maxDrawdown: number;
     calmarRatio: number;
+    winRate: number;
+    winDays: number;
+    tradingDays: number;
     maxNav: NavMaxNavMarker | null;
     drawdown: NavDrawdownPeriod | null;
-  };
-
-  type NavMetricsByRange = {
-    all: NavMetrics;
-    ytd: NavMetrics;
-    oneYear: NavMetrics;
   };
 
   type NavYearPnl = {
@@ -205,11 +202,12 @@ declare namespace API {
     partial: boolean;
     startNav: number;
     endNav: number;
+    metrics: NavMetrics;
   };
 
   type NavAnalysisData = {
     points: NavPoint[];
-    metrics: NavMetricsByRange;
+    metrics: NavMetrics;
     benchmarks?: NavBenchmarkMeta[];
     yearly?: NavYearPnl[];
     incomeCash: number;

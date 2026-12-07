@@ -14,6 +14,9 @@ def test_empty_points_yield_empty_display_and_zero_metrics():
     assert metrics["totalReturn"] == 0.0
     assert metrics["annualizedReturn"] == 0.0
     assert metrics["maxDrawdown"] == 0.0
+    assert metrics["winRate"] == 0.0
+    assert metrics["winDays"] == 0
+    assert metrics["tradingDays"] == 0
     assert metrics["maxNav"] is None
     assert metrics["drawdown"] is None
 
@@ -55,6 +58,26 @@ def test_max_drawdown_from_peak_to_trough():
     assert drawdown["peakDate"] == "2024-01-02"
     assert drawdown["troughDate"] == "2024-01-03"
     assert drawdown["recovered"] is True
+    assert metrics["winDays"] == 2
+    assert metrics["tradingDays"] == 3
+    assert metrics["winRate"] == 2 / 3
+
+
+def test_win_rate_ignores_flat_days():
+    points = apply_income_cash_display(
+        [
+            (date(2024, 1, 1), 1.0),
+            (date(2024, 1, 2), 1.1),
+            (date(2024, 1, 3), 1.1),
+            (date(2024, 1, 4), 1.0),
+        ],
+        income_cash=0.0,
+        origin_cash=1000.0,
+    )
+    metrics = compute_metrics(points)
+    assert metrics["winDays"] == 1
+    assert metrics["tradingDays"] == 3
+    assert metrics["winRate"] == 1 / 3
 
 
 def test_cash_flows_roll_onto_next_session():
@@ -121,3 +144,39 @@ def test_yearly_pnl_spreads_income_cash_by_trading_days():
     assert abs(yearly[0]['returnRatio'] - (points[0]['navDisplay'] / 1.0 - 1.0)) < 1e-12
     assert abs(yearly[1]['returnRatio'] - (points[1]['navDisplay'] / points[0]['navDisplay'] - 1.0)) < 1e-12
     assert yearly[1]['partial'] is False
+
+
+def test_year_metrics_follow_the_chart_window():
+    points = apply_income_cash_display(
+        [
+            (date(2024, 12, 31), 1.0),
+            (date(2025, 1, 2), 1.1),
+            (date(2025, 6, 2), 1.21),
+            (date(2026, 1, 5), 1.3),
+        ],
+        income_cash=0.0,
+        origin_cash=10000.0,
+    )
+    yearly = compute_yearly_pnl(
+        points,
+        [10000.0, 11000.0, 12100.0, 13000.0],
+        {},
+        0.0,
+        today=date(2026, 6, 1),
+    )
+    first = yearly[0]['metrics']
+    assert first['totalReturn'] == 0.0
+    assert first['winRate'] == 0.0
+    assert first['winDays'] == 0
+    assert first['tradingDays'] == 0
+
+    year_2025 = yearly[1]
+    window = compute_metrics(points[0:3])
+    assert year_2025['metrics'] == window
+    assert year_2025['metrics']['totalReturn'] == year_2025['returnRatio']
+    assert year_2025['metrics']['tradingDays'] == 2
+
+    year_2026 = yearly[2]
+    assert year_2026['metrics'] == compute_metrics(points[2:])
+    assert year_2026['metrics']['totalReturn'] == year_2026['returnRatio']
+    assert year_2026['metrics']['tradingDays'] == 1

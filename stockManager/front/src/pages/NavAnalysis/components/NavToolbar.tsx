@@ -1,24 +1,19 @@
-import { Button, Segmented, Space, Typography } from 'antd';
+import { Button, Space, Typography } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useIsMobile } from '@/hooks/useIsMobile';
-import { NAV_RANGE_OPTIONS, type NavRangeKey } from './navStat';
 import './index.less';
 
 type NavToolbarProps = {
-  range: NavRangeKey;
   lastDate?: string | null;
   refreshing?: boolean;
-  onRangeChange: (range: NavRangeKey) => void;
   onIncrementalRefresh: () => void;
   onRangeRefresh: () => void;
   onFullRefresh: () => void;
 };
 
 export const NavToolbar: React.FC<NavToolbarProps> = ({
-  range,
   lastDate,
   refreshing = false,
-  onRangeChange,
   onIncrementalRefresh,
   onRangeRefresh,
   onFullRefresh,
@@ -30,25 +25,14 @@ export const NavToolbar: React.FC<NavToolbarProps> = ({
       className="nav-toolbar"
       wrap
       size="middle"
-      styles={{ root: { width: '100%', justifyContent: 'space-between' } }}
+      styles={{ root: { width: '100%' } }}
     >
-      <Space wrap align="center">
-        <Segmented
-          value={range}
-          onChange={(v) => onRangeChange(v as NavRangeKey)}
-          options={NAV_RANGE_OPTIONS.map((o) => ({
-            value: o.key,
-            label: o.label,
-          }))}
-          size={isMobile ? 'small' : 'middle'}
-        />
-        {lastDate ? (
-          <Typography.Text type="secondary" className="nav-toolbar__meta">
-            最近收盘日：{lastDate}
-          </Typography.Text>
-        ) : null}
-      </Space>
-      <Space wrap>
+      {lastDate ? (
+        <Typography.Text type="secondary" className="nav-toolbar__meta">
+          最近收盘日：{lastDate}
+        </Typography.Text>
+      ) : null}
+      <Space className="nav-toolbar__actions" wrap>
         <Button
           type="primary"
           ghost
