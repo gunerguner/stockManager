@@ -3,7 +3,7 @@
 KEY_USER_OPERATIONS = "user:{user_id}:operations"
 KEY_USER_CASH_INFO = "user:{user_id}:cash_info"
 KEY_CALCULATED_TARGET = "user:{user_id}:calculated_target"
-KEY_NAV_ANALYSIS = "user:{user_id}:nav_analysis"
+KEY_NAV_ANALYSIS = "user:{user_id}:nav_analysis:v2"
 KEY_STOCK_META_ALL = "stock:meta:all"
 KEY_STOCK_PRICE = "stock:price:{code}"
 KEY_STOCK_PRICE_TIMESTAMP = "stock:price:timestamp:{market}"

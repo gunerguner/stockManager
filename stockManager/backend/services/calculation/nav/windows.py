@@ -1,11 +1,12 @@
 """净值取价持仓窗口（纯计算）"""
 from datetime import date
+from itertools import accumulate, pairwise
 
 from backend.common.domain.operations import apply_operation_to_hold
+from backend.common.thresholds import MIN_QTY
 from backend.common.types import DateRangeList, HoldingWindows, OperationDict
 from backend.common.utils import operation_sort_key
 from backend.models import Operation
-from backend.common.thresholds import MIN_QTY
 from backend.services.calculation.holdings.stock_hold import StockHold
 
 
@@ -20,24 +21,21 @@ def holdings_at(operation_list: OperationDict, target: date) -> dict[str, float]
 
 
 def _windows_for_ops(ops: list[Operation], end: date) -> DateRangeList:
-    if not (sorted_ops := sorted(ops, key=operation_sort_key)):
-        return []
-    hold = 0.0
-    window_start: date | None = None
+    ops = sorted((op for op in ops if op.date <= end), key=operation_sort_key)
+    held = [
+        abs(hold) >= MIN_QTY
+        for hold in accumulate(ops, lambda hold, op: apply_operation_to_hold(hold, op), initial=0.0)
+    ]
     windows: DateRangeList = []
-    thr = MIN_QTY
-    for operation in sorted_ops:
-        if operation.date > end:
-            break
-        prev, hold = hold, apply_operation_to_hold(hold, operation)
-        was_held, now_held = abs(prev) >= thr, abs(hold) >= thr
-        if not was_held and now_held:
-            window_start = operation.date
-        elif was_held and not now_held and window_start is not None:
-            windows.append((window_start, operation.date))
-            window_start = None
-    if window_start is not None and abs(hold) >= thr:
-        windows.append((window_start, end))
+    start: date | None = None
+    for (was_held, now_held), op in zip(pairwise(held), ops, strict=True):
+        if now_held and not was_held:
+            start = op.date
+        elif was_held and not now_held and start is not None:
+            windows.append((start, op.date))
+            start = None
+    if held[-1] and start is not None:
+        windows.append((start, end))
     return windows
 
 
@@ -58,16 +56,15 @@ def clip_windows_to_range(
     seed_date: date | None = None,
 ) -> HoldingWindows:
     """截取与 [range_start, end] 有交集的窗口；增量时用 seed_date 预取昨收。"""
-    clipped: HoldingWindows = {}
-    for code, wins in windows.items():
-        out: DateRangeList = []
+
+    def clip(wins: DateRangeList) -> DateRangeList:
+        clipped: DateRangeList = []
         for start, stop in wins:
-            cs = max(start, range_start)
-            ce = min(stop, end)
+            cs, ce = max(start, range_start), min(stop, end)
             if seed_date is not None and start <= seed_date <= stop:
                 cs = min(cs, seed_date)
             if cs <= ce:
-                out.append((cs, ce))
-        if out:
-            clipped[code] = out
-    return clipped
+                clipped.append((cs, ce))
+        return clipped
+
+    return {code: clipped for code, wins in windows.items() if (clipped := clip(wins))}

@@ -68,8 +68,3 @@ def align_benchmark_closes(
                 raw[spec.key] = float(close)
         aligned.append(cast(NavBenchmarkCloses, raw))
     return aligned
-
-
-def nav_cache_has_benchmarks(result: object) -> bool:
-    """旧缓存没有 benchmarks 字段时视为未命中。"""
-    return isinstance(result, dict) and 'benchmarks' in result

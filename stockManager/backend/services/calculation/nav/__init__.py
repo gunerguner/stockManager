@@ -3,7 +3,6 @@ from backend.services.calculation.nav.benchmarks import (
     align_benchmark_closes,
     benchmark_metas,
     benchmark_windows,
-    nav_cache_has_benchmarks,
 )
 from backend.services.calculation.nav.events import (
     group_operations,
@@ -28,7 +27,6 @@ __all__ = [
     'assemble_nav_analysis',
     'benchmark_metas',
     'benchmark_windows',
-    'nav_cache_has_benchmarks',
     'clip_windows_to_range',
     'compute_metrics',
     'compute_metrics_by_range',

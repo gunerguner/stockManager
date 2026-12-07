@@ -3,7 +3,6 @@ from datetime import date
 from backend.services.calculation.nav.benchmarks import (
     align_benchmark_closes,
     benchmark_windows,
-    nav_cache_has_benchmarks,
 )
 from backend.services.calculation.nav.metrics import assemble_nav_analysis
 
@@ -44,12 +43,6 @@ def test_benchmark_windows_clip_to_listing_date():
     assert windows["sz399006"] == [(date(2018, 1, 2), date(2024, 1, 4))]
     assert windows["sh000688"] == [(date(2020, 7, 23), date(2024, 1, 4))]
     assert benchmark_windows(date(2024, 2, 1), date(2024, 1, 1)) == {}
-
-
-def test_stale_cache_without_benchmarks_is_a_miss():
-    assert nav_cache_has_benchmarks(None) is False
-    assert nav_cache_has_benchmarks({"points": []}) is False
-    assert nav_cache_has_benchmarks({"benchmarks": []}) is True
 
 
 def test_assemble_attaches_benchmark_closes_on_each_point():

@@ -16,7 +16,6 @@ from backend.services.app.nav import NavAnalysis
 from backend.services.app.watchlist import Watchlist
 from backend.services.cache import CacheRepository
 from backend.services.calculation import Calculator
-from backend.services.calculation.nav import nav_cache_has_benchmarks
 
 
 class Integrate:
@@ -60,18 +59,7 @@ class Integrate:
 
     @classmethod
     def get_nav_analysis(cls, user: User) -> NavAnalysisResult:
-        cached = CacheRepository.get_nav_analysis(user.pk)
-        all_metrics = ((cached or {}).get('metrics') or {}).get('all') or {}
-        yearly = (cached or {}).get('yearly')
-        yearly_ready = isinstance(yearly, list) and (
-            not yearly or 'startNav' in yearly[0]
-        )
-        if (
-            cached is not None
-            and nav_cache_has_benchmarks(cached)
-            and 'totalReturn' in all_metrics
-            and yearly_ready
-        ):
+        if (cached := CacheRepository.get_nav_analysis(user.pk)) is not None:
             return cached
         result = NavAnalysis.build(user)
         CacheRepository.set_nav_analysis(user.pk, result)

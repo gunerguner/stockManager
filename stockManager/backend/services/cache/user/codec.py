@@ -71,11 +71,8 @@ def _operation_from_cache(code: str, op_data: dict, user_id: int) -> Operation:
     setattr(op, "user_id", user_id)
     op.stock_meta = StockMeta(code=code)
     op.date = date.fromisoformat(op_data["date"])
+    # 字段缺键会抛 KeyError，由调用方视为缓存 miss 回源（amount 值可为 null）。
     for field in _OPERATION_FIELDS:
-        if field == "sortOrder":
-            setattr(op, field, op_data.get(field, 0))
-            continue
-        # 其余字段必须有键（amount 值可为 null）；缺键留给调用方当缓存 miss 回源。
         setattr(op, field, _deserialize_value(field, op_data[field]))
     return op
 
