@@ -3,7 +3,7 @@
 A 股与港股统一走百度 opendata：A 股 market=ab，港股 market=hk。
 base_close 取实时行情的 yesterdayClose，epsTtm=close/peTTM、bvps=close/pbMRQ。
 """
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 
 from django.core.cache import cache
 
@@ -11,11 +11,13 @@ from backend.common import logger
 from backend.common.cache import Cache
 from backend.common.domain.market import to_baidu_params
 from backend.common.types import RealtimePriceDict, ValuationData
-from backend.datasource import fetch_pe_pb
+from backend.datasource import fetch_indicator
 from backend.services.cache import keys
 
 _VALUATION_TIMEOUT = 5
-_MAX_WORKERS = 8
+_MAX_WORKERS = 16
+# (百度指标名, ValuationData 字段名)
+_INDICATOR_KEYS: tuple[tuple[str, str], ...] = (("市盈率(TTM)", "epsTtm"), ("市净率", "bvps"))
 
 
 def _valuation_from_pe_pb(
@@ -53,38 +55,45 @@ def get_cached_valuations(codes: list[str]) -> tuple[dict[str, ValuationData], l
     return result, missing
 
 
-def _fetch_single_valuation(code: str, price_map: RealtimePriceDict) -> tuple[str, ValuationData]:
+def _fetch_indicator(code: str, price_map: RealtimePriceDict, indicator: str) -> float | None:
+    """单个百度估值指标；缺昨收、无法定位市场或请求失败返回 None。"""
     try:
-        baidu = to_baidu_params(code)
-        price_data = price_map.get(code) or {}
-        base_close = price_data.get("yesterdayClose")
-        entry = ValuationData(epsTtm=None, bvps=None)
-        if baidu and base_close:
-            market, pure_code = baidu
-            pe_ttm, pb = fetch_pe_pb(pure_code, market, timeout=_VALUATION_TIMEOUT)
-            entry = _valuation_from_pe_pb(base_close, pe_ttm, pb)
+        base_close = (price_map.get(code) or {}).get("yesterdayClose")
+        if not base_close or (baidu := to_baidu_params(code)) is None:
+            return None
+        market, pure_code = baidu
+        return fetch_indicator(pure_code, market, indicator, timeout=_VALUATION_TIMEOUT)
     except Exception as e:
-        logger.warning(f"估值拉取失败 {code}: {e}")
-        entry = ValuationData(epsTtm=None, bvps=None)
-    _cache_valuation(code, entry)
-    return code, entry
+        logger.warning(f"估值拉取失败 {code} {indicator}: {e}")
+        return None
 
 
 def fetch_and_cache_valuations(
     codes: list[str],
     price_map: RealtimePriceDict,
 ) -> dict[str, ValuationData]:
-    """有界并发拉取估值并写缓存（A 股与港股统一走百度）。"""
+    """有界并发拉取估值（PE/PB 逐指标并行）并写缓存（A 股与港股统一走百度）。"""
     if not codes:
         return {}
 
-    result: dict[str, ValuationData] = {}
+    values: dict[tuple[str, str], float | None] = {}
     with ThreadPoolExecutor(max_workers=_MAX_WORKERS) as executor:
-        futures = [
-            executor.submit(_fetch_single_valuation, code, price_map)
+        futures = {
+            (code, key): executor.submit(_fetch_indicator, code, price_map, indicator)
             for code in codes
-        ]
-        for future in as_completed(futures):
-            code, entry = future.result()
-            result[code] = entry
+            for indicator, key in _INDICATOR_KEYS
+        }
+        for (code, key), future in futures.items():
+            values[(code, key)] = future.result()
+
+    result: dict[str, ValuationData] = {}
+    for code in codes:
+        base_close = (price_map.get(code) or {}).get("yesterdayClose")
+        entry = _valuation_from_pe_pb(
+            base_close,
+            values[(code, "epsTtm")],
+            values[(code, "bvps")],
+        )
+        _cache_valuation(code, entry)
+        result[code] = entry
     return result

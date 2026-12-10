@@ -10,10 +10,14 @@ from backend.services.cache import refresh as refresh_policy
 
 
 def get_hkd_cny_rate(user_codes: Iterable[str]) -> float:
-    if not refresh_policy.any_market_in_trading_hours(markets_in_codes(user_codes)):
-        if (cached := cache.get(keys.KEY_FX_HKD_CNY)) is not None:
-            return float(cached)
+    if (cached := cache.get(keys.KEY_FX_HKD_CNY)) is not None:
+        return float(cached)
 
     rate = fetch_hkd_cny_rate()
-    cache.set(keys.KEY_FX_HKD_CNY, rate, keys.TTL_FX)
+    ttl = (
+        keys.TTL_FX_FRESH
+        if refresh_policy.any_market_in_trading_hours(markets_in_codes(user_codes))
+        else keys.TTL_FX
+    )
+    cache.set(keys.KEY_FX_HKD_CNY, rate, ttl)
     return rate

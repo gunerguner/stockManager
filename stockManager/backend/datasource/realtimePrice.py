@@ -1,5 +1,6 @@
 """股票实时价格外部数据源（A 股 easyquotation tencent；港股直连腾讯 sqt）"""
 import re
+from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol, cast
 
 from easyquotation import use as eq_use
@@ -47,12 +48,18 @@ def fetch_prices(code_list: list[str]) -> RealtimePriceDict:
     if not code_list:
         return {}
     cn_codes, hk_codes = split_codes_by_market(code_list)
-    result: RealtimePriceDict = {}
-    if cn_codes:
-        result.update(_fetch_cn(cn_codes))
-    if hk_codes:
-        result.update(_fetch_hk(hk_codes))
-    return result
+    if not (cn_codes and hk_codes):
+        result: RealtimePriceDict = {}
+        if cn_codes:
+            result.update(_fetch_cn(cn_codes))
+        if hk_codes:
+            result.update(_fetch_hk(hk_codes))
+        return result
+    # 双市场并行回源，耗时取较慢一方
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        cn_future = executor.submit(_fetch_cn, cn_codes)
+        hk_future = executor.submit(_fetch_hk, hk_codes)
+        return {**cn_future.result(), **hk_future.result()}
 
 
 def _fetch_cn(code_list: list[str]) -> RealtimePriceDict:

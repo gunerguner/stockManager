@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { getStocks, getOperations } from '@/services/api';
 import { hasApiData, isUnauthorized } from '@/utils/api';
 import { notifyError } from '@/runtime/feedback';
@@ -25,34 +25,47 @@ export default () => {
   const [operations, setOperations] = useState<Record<string, API.Operation[]>>({});
   const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(false);
+  const inflightRef = useRef<Promise<boolean> | null>(null);
 
   const fetchStockData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [stocksResponse, operationsResponse] = await Promise.all([
-        getStocks(),
-        getOperations(),
-      ]);
+    // in-flight 去重：连点刷新或并发挂载复用同一请求，避免叠加全量回源
+    if (inflightRef.current) return inflightRef.current;
 
-      if (hasApiData(stocksResponse)) {
-        setStock(stocksResponse.data);
-      }
+    const task = (async () => {
+      setLoading(true);
+      try {
+        const [stocksResponse, operationsResponse] = await Promise.all([
+          getStocks(),
+          getOperations(),
+        ]);
 
-      if (hasApiData(operationsResponse)) {
-        setOperations(operationsResponse.data);
-      }
+        if (hasApiData(stocksResponse)) {
+          setStock(stocksResponse.data);
+        }
 
-      if (isUnauthorized(stocksResponse)) {
+        if (hasApiData(operationsResponse)) {
+          setOperations(operationsResponse.data);
+        }
+
+        if (isUnauthorized(stocksResponse)) {
+          return false;
+        }
+
+        setInitialized(true);
+        return true;
+      } catch {
+        notifyError('加载失败', '获取持仓数据失败，请稍后重试');
         return false;
+      } finally {
+        setLoading(false);
       }
+    })();
 
-      setInitialized(true);
-      return true;
-    } catch {
-      notifyError('加载失败', '获取持仓数据失败，请稍后重试');
-      return false;
+    inflightRef.current = task;
+    try {
+      return await task;
     } finally {
-      setLoading(false);
+      inflightRef.current = null;
     }
   }, []);
 

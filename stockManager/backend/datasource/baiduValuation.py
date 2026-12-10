@@ -5,7 +5,7 @@ from backend.datasource.http_client import get_json
 _BAIDU_URL = "https://gushitong.baidu.com/opendata"
 
 
-def _baidu_indicator(
+def fetch_indicator(
     code: str,
     market: str,
     indicator: str,
@@ -39,11 +39,3 @@ def _baidu_indicator(
     except Exception as e:
         logger.error(f"百度估值获取失败 {market}:{code} {indicator}: {e}")
         return None
-
-
-def fetch_pe_pb(code: str, market: str, *, timeout: int = 10) -> tuple[float | None, float | None]:
-    """market: 'hk'(港股); code 已去前缀。返回 (peTtm, pb)。"""
-    return (
-        _baidu_indicator(code, market, "市盈率(TTM)", timeout=timeout),
-        _baidu_indicator(code, market, "市净率", timeout=timeout),
-    )

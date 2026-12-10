@@ -78,6 +78,7 @@ class Integrate:
         return {
             'written': written,
             'pointCount': len(result.get('points') or []),
+            'analysis': result,
         }
 
     @classmethod

@@ -21,6 +21,10 @@ TTL_STOCK_META = TTL_DAY
 TTL_STOCK_PRICE = TTL_DAY
 TTL_STOCK_NAME_SYNC = TTL_DAY
 TTL_FX = TTL_DAY
+# 交易时段内行情/计算结果的秒级新鲜窗口；TTL 只作兜底，新鲜度由 is_price_stale 判定
+PRICES_FRESH_SECONDS = 5
+TTL_CALCULATED_TARGET_TRADING = PRICES_FRESH_SECONDS
+TTL_FX_FRESH = 300
 # 基本面慢变；watchlist PE/PB 展示仍用 realtime 现价 / epsTtm(bvps) 现算
 TTL_VALUATION = 7 * TTL_DAY
 # 6 年周线最高；仅创新高或除权时变化

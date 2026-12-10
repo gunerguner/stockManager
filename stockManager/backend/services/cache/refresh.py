@@ -29,13 +29,19 @@ def set_price_timestamp(market: Market, timestamp: str) -> None:
     )
 
 
-def should_refresh_market(market: Market) -> bool:
-    """上次拉价至今是否经过该市场任意交易时段（含跨日、法定假日跳过）。"""
-    if not (ts := get_price_timestamp(market)):
-        return True
+def _parse_price_timestamp(ts: str) -> datetime:
     last_time = datetime.fromisoformat(ts)
     if last_time.tzinfo is None:
-        last_time = last_time.replace(tzinfo=TZ_SHANGHAI)
-    else:
-        last_time = last_time.astimezone(TZ_SHANGHAI)
-    return TradingCalendar.is_trading_time_passed(last_time, datetime.now(TZ_SHANGHAI), market)
+        return last_time.replace(tzinfo=TZ_SHANGHAI)
+    return last_time.astimezone(TZ_SHANGHAI)
+
+
+def is_price_stale(market: Market, *, fresh_seconds: int = keys.PRICES_FRESH_SECONDS) -> bool:
+    """行情是否需要回源：交易时段内按秒级新鲜窗口；非交易时段按是否跨过任意交易时段。"""
+    if not (ts := get_price_timestamp(market)):
+        return True
+    last_time = _parse_price_timestamp(ts)
+    now = datetime.now(TZ_SHANGHAI)
+    if is_in_trading_hours(market):
+        return (now - last_time).total_seconds() >= fresh_seconds
+    return TradingCalendar.is_trading_time_passed(last_time, now, market)

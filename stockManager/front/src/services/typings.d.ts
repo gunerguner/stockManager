@@ -221,5 +221,6 @@ declare namespace API {
   type NavRefreshResult = ApiResult<{
     written: number;
     pointCount: number;
+    analysis: NavAnalysisData;
   }>;
 }

@@ -59,7 +59,7 @@ def _clear_user_cash_info(user_id: int) -> None:
 
 def _should_invalidate_calculated_cache(user_codes: Iterable[str]) -> bool:
     return any(
-        refresh_policy.should_refresh_market(market)
+        refresh_policy.is_price_stale(market)
         for market in markets_in_codes(user_codes)
     )
 
@@ -83,9 +83,12 @@ def set_calculated_target(
     user_codes: Iterable[str],
 ) -> None:
     markets = markets_in_codes(user_codes)
-    if refresh_policy.any_market_in_trading_hours(markets):
-        return
-    cache.set(keys.KEY_CALCULATED_TARGET.format(user_id=user_id), result, keys.TTL_CALCULATED_TARGET)
+    ttl = (
+        keys.TTL_CALCULATED_TARGET_TRADING
+        if refresh_policy.any_market_in_trading_hours(markets)
+        else keys.TTL_CALCULATED_TARGET
+    )
+    cache.set(keys.KEY_CALCULATED_TARGET.format(user_id=user_id), result, ttl)
 
 
 def _clear_calculated_target(user_id: int) -> None:

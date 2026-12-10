@@ -63,7 +63,11 @@ export default () => {
                 ? `${spanLabel}刷新完成，写入 ${res.data?.written ?? 0} 天`
                 : `增量刷新完成，写入 ${res.data?.written ?? 0} 天`,
           );
-          await fetchNavAnalysis();
+          if (res.data?.analysis) {
+            setData(res.data.analysis);
+          } else {
+            await fetchNavAnalysis();
+          }
           return true;
         }
         notifyError('刷新失败', res.message || '刷新净值失败，请稍后重试');
