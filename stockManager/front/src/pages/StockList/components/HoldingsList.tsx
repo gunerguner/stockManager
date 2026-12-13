@@ -185,10 +185,8 @@ export const HoldingsList: React.FC<HoldingsListProps> = ({
         dataSource={filteredData}
         loading={loading}
         pagination={false}
-        {...getResponsiveTableProps(isMobile)}
-        virtual
-        scroll={{ x: isMobile ? 760 : 1000, y: isMobile ? 420 : 560 }}
         onRow={(r) => ({ onClick: () => handleRowClick(r), style: { cursor: 'pointer' } })}
+        {...getResponsiveTableProps(isMobile)}
       />
     </div>
   );

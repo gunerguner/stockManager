@@ -9,6 +9,10 @@ from backend.common.domain.operations import apply_operation_to_hold, operation_
 from backend.common.types import CashFlowList, DailyCloseByCode, DailyFxSeries, OperationDict
 from backend.models import Operation
 from backend.common.thresholds import EPS, MIN_MONEY, MIN_QTY
+from backend.services.calculation.nav.costs import (
+    apply_operation_to_costs,
+    holding_costs_at,
+)
 from backend.services.calculation.nav.events import (
     _align_events_to_sessions,
     group_cash_flows,
@@ -69,10 +73,20 @@ def _apply_operation_cash_and_hold(
     return cash
 
 
+def _cost_mark_value(code: str, costs: dict[str, float]) -> float | None:
+    """北交所以外、尚未出现过收盘价的持仓，按成交额盯市。"""
+    if code.startswith("bj"):
+        return None
+    if (cost := costs.get(code)) is None or cost <= 0:
+        return None
+    return cost
+
+
 def _mark_to_market(
     holdings: dict[str, float],
     prices: DailyCloseByCode,
     last_closes: dict[str, float],
+    costs: dict[str, float],
     day: date,
     last_fx: float | None,
     missing_logged: set[str] | None = None,
@@ -84,6 +98,9 @@ def _mark_to_market(
         if (px := prices.get(code, {}).get(day)) is None or px <= 0:
             px = last_closes.get(code)
         if px is None or px <= 0:
+            if (cost_mv := _cost_mark_value(code, costs)) is not None:
+                mv += cost_mv
+                continue
             if missing_logged is not None and code not in missing_logged:
                 missing_logged.add(code)
                 logger.warning(
@@ -135,12 +152,14 @@ def _compute_nav_series(
     start_units: float = 0.0,
     start_cash: float = 0.0,
     start_holdings: dict[str, float] | None = None,
+    start_costs: dict[str, float] | None = None,
 ) -> list[NavDayRow]:
     """对给定交易日序列回放净值。"""
     nav = start_nav if start_nav > 0 else 1.0
     units = start_units
     cash = start_cash
     holdings: dict[str, float] = dict(start_holdings or {})
+    costs: dict[str, float] = dict(start_costs or {})
     last_closes, last_fx = _seed_marks(sessions, prices, hkd_cny_rates)
     missing_logged: set[str] = set()
 
@@ -155,10 +174,15 @@ def _compute_nav_series(
             )
 
         for operation in operations_by_date.get(day, []):
+            code = operation.stock_meta.code
+            hold_before = holdings.get(code, 0.0)
             cash = _apply_operation_cash_and_hold(holdings, cash, operation)
+            apply_operation_to_costs(
+                costs, operation, hold_before, holdings.get(code, 0.0)
+            )
 
         mv = _mark_to_market(
-            holdings, prices, last_closes, day, last_fx, missing_logged
+            holdings, prices, last_closes, costs, day, last_fx, missing_logged
         )
         asset = cash + mv
 
@@ -210,4 +234,9 @@ def compute_nav_rows(request: NavReplayRequest) -> list[NavDayRow]:
         start_units=request.start_units,
         start_cash=request.start_cash,
         start_holdings=request.start_holdings,
+        start_costs=(
+            holding_costs_at(request.operation_list, cutoff)
+            if cutoff is not None
+            else {}
+        ),
     )
