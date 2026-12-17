@@ -42,6 +42,23 @@ def _session_ts(day: date) -> pd.Timestamp:
     return cast(pd.Timestamp, pd.Timestamp(day))
 
 
+def _covered_range(
+    cal: ExchangeCalendar,
+    start: date,
+    end: date,
+) -> tuple[date, date] | None:
+    """把闭区间夹进日历已发布的首末日。
+
+    exchange_calendars 对越界端点直接抛 DateOutOfBounds，
+    前瞻窗口在末日附近会越过最后一根 session。
+    """
+    start = max(start, cal.first_session.date())
+    end = min(end, cal.last_session.date())
+    if start > end:
+        return None
+    return start, end
+
+
 class TradingCalendar:
     """交易日历工具类"""
     _calendars: ClassVar[dict[Market, ExchangeCalendar]] = {}
@@ -59,7 +76,11 @@ class TradingCalendar:
         ts = pd.Timestamp(day)
         if pd.isna(ts):
             return False
-        return bool(cls.get_calendar(market).is_session(cast(pd.Timestamp, ts)))
+        ts = cast(pd.Timestamp, ts)
+        cal = cls.get_calendar(market)
+        if not cal.first_session <= ts.normalize() <= cal.last_session:
+            return False
+        return bool(cal.is_session(ts))
 
     @classmethod
     def is_trading_time_passed(
@@ -135,6 +156,9 @@ class TradingCalendar:
         if start > end:
             return []
         cal = cls.get_calendar(market)
+        if (bounded := _covered_range(cal, start, end)) is None:
+            return []
+        start, end = bounded
         sessions = cal.sessions_in_range(
             _session_ts(start),
             _session_ts(end),
@@ -157,6 +181,9 @@ class TradingCalendar:
         now = _to_shanghai(as_of or datetime.now(TZ_SHANGHAI))
         today = now.date()
         cal = cls.get_calendar(market)
+        if today > cal.last_session.date():
+            return cal.last_session.date()
+
         close_minute = _MARKET_SESSION_MINUTES[market][-1][1]
         minutes_now = now.hour * 60 + now.minute
         if cal.is_session(_session_ts(today)) and minutes_now >= close_minute:
@@ -164,6 +191,9 @@ class TradingCalendar:
 
         end = today - timedelta(days=1)
         start = end - timedelta(days=18)
+        if (bounded := _covered_range(cal, start, end)) is None:
+            raise RuntimeError(f"未找到 {market} 在 {today} 之前的交易日")
+        start, end = bounded
         if len(sessions := cal.sessions_in_range(_session_ts(start), _session_ts(end))) == 0:
             raise RuntimeError(f"未找到 {market} 在 {today} 之前的交易日")
         return cast(pd.Timestamp, sessions[-1]).date()
@@ -178,6 +208,9 @@ class TradingCalendar:
         cal = cls.get_calendar(market)
         start = after + timedelta(days=1)
         end = start + timedelta(days=18)
+        if (bounded := _covered_range(cal, start, end)) is None:
+            return None
+        start, end = bounded
         if len(sessions := cal.sessions_in_range(_session_ts(start), _session_ts(end))) == 0:
             return None
         return cast(pd.Timestamp, sessions[0]).date()
