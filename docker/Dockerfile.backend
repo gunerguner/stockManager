@@ -1,24 +1,20 @@
+# syntax=docker/dockerfile:1
 # Build context: repository root (parent of docker/).
 # Backend image: API + Django Admin static only (no frontend build).
 FROM python:3.14-slim
 
 WORKDIR /app
 
+# 依赖均有 Python 3.14 manylinux wheel，无需 apt 安装编译工具（也避免 apt 镜像拉取耗时）。
+# 阿里云 PyPI 镜像同步滞后（exchange_calendars 仅到 4.13.4），改用清华镜像获取 4.13.5。
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
-
-# Debian apt 使用阿里云镜像
-RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' \
-        /etc/apt/sources.list.d/debian.sources \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential \
-        curl \
-    && rm -rf /var/lib/apt/lists/*
+    PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
 COPY stockManager/requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r /app/requirements.txt
 
 COPY stockManager/manage.py /app/manage.py
 COPY stockManager/stockManager /app/stockManager
