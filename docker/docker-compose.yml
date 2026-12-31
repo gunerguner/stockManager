@@ -1,8 +1,15 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   redis:
     image: redis:7-alpine
     container_name: stock-manager-redis
     restart: unless-stopped
+    logging: *default-logging
     volumes:
       - redis_data:/data
     healthcheck:
@@ -19,6 +26,9 @@ services:
     image: stock-manager-backend:local
     container_name: stock-manager-backend
     restart: unless-stopped
+    # gunicorn graceful_timeout=30s，Compose 默认 stop 超时 10s 会提前 SIGKILL
+    stop_grace_period: 35s
+    logging: *default-logging
     depends_on:
       redis:
         condition: service_healthy
@@ -43,6 +53,7 @@ services:
     image: stock-manager-frontend:local
     container_name: stock-manager-frontend
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       - backend
     ports:
