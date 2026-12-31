@@ -1,7 +1,7 @@
 """交易日历在已发布末日附近的查询不得越界。"""
 from datetime import date, datetime, timedelta
 
-from backend.common.domain.calendar import TZ_SHANGHAI, TradingCalendar
+from backend.common.domain.calendar import TZ_SHANGHAI, TradingCalendar, get_trading_time_statuses
 
 
 def _last_cn_session() -> date:
@@ -37,3 +37,12 @@ def test_latest_closed_session_after_calendar_end_is_last_session():
         last.year, last.month, last.day, 10, 0, tzinfo=TZ_SHANGHAI,
     ) + timedelta(days=10)
     assert TradingCalendar.latest_closed_session(as_of) == last
+
+
+def test_next_open_at_year_end_close_resolves_next_session():
+    """年末收盘后必须能查到下一交易日，否则 /api/tradingStatus 整接口报错。"""
+    as_of = datetime(2026, 12, 31, 16, 0, tzinfo=TZ_SHANGHAI)
+    assert TradingCalendar.next_open_at(as_of) == datetime(2027, 1, 4, 9, 30, tzinfo=TZ_SHANGHAI)
+    statuses = get_trading_time_statuses(as_of)
+    assert [s['market'] for s in statuses] == ['cn', 'hk']
+    assert all('距开盘' in s['message'] for s in statuses)
